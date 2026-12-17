@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/DuskLabs-art/vesper-browser/releases/latest">Download Vesper for Windows</a> ·
   <a href="https://github.com/DuskLabs-art/vesper-browser/releases/tag/v0.4.0">What's new in 0.4.0</a> ·
-  <a href="https://github.com/DuskLabs-art/vesper-browser/issues/new?template=bug_report.md">Report a problem</a>
+  <a href="https://github.com/DuskLabs-art/vesper-browser/issues/new?template=bug_report.yml">Report a problem</a>
 </p>
 
 Vesper is a local-first Electron browser for Windows with separate browser profiles, an animated first-run setup, a guided product tour, Chromium extension installs, passkey prompts, browser-data import, and privacy controls.

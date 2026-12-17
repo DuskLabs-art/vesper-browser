@@ -1,0 +1,60 @@
+name: Bug report
+description: Report a reproducible problem in Vesper
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Please do not include passwords, cookies, private browsing URLs, browser profile folders, or other personal browsing data.
+  - type: input
+    id: vesper-version
+    attributes:
+      label: Vesper version
+      placeholder: 0.4.0
+    validations:
+      required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the shortest steps that make the problem happen.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Setup
+        - Tabs or navigation
+        - Search or new tab
+        - Profiles
+        - Import
+        - Bookmarks or history
+        - Downloads
+        - Extensions
+        - Passkeys
+        - Privacy or permissions
+        - Other
+    validations:
+      required: true
