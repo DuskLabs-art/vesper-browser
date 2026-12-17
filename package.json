@@ -1,7 +1,7 @@
 {
   "name": "vesper-browser",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Vesper, a local-first desktop browser",
   "author": "Delta",
   "main": "dist-electron/main.js",
@@ -33,7 +33,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "Delta3211",
+        "owner": "DuskLabs-art",
         "repo": "vesper-browser",
         "releaseType": "release"
       }

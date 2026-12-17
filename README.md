@@ -55,7 +55,7 @@ npm run dist:win
 
 `dist:win` regenerates the Windows `.ico` file from the versioned Vesper planet asset before packaging, so the installer and executable use Vesper branding.
 
-To publish an update, create a non-draft GitHub Release in `Delta3211/vesper-browser` and upload the generated `Vesper-Setup-<version>.exe`, its `.blockmap`, and `latest.yml`. Installed builds check that stable GitHub Releases channel after launch.
+To publish an update, create a non-draft GitHub Release in `DuskLabs-art/vesper-browser` and upload the generated `Vesper-Setup-<version>.exe`, its `.blockmap`, and `latest.yml`. Installed builds check that stable GitHub Releases channel after launch.
 
 ## Keyboard shortcuts
 
