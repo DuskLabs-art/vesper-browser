@@ -58,6 +58,12 @@ export interface Workspace {
   color: string;
 }
 
+export interface BrowserProfile {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
 export interface PinnedApp {
   id: string;
   name: string;

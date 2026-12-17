@@ -1,6 +1,15 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  profiles: { activate: (profileId: string) => ipcRenderer.invoke('profiles:activate', profileId) },
+  extensions: {
+    list: () => ipcRenderer.invoke('extensions:list'),
+    chooseFolder: () => ipcRenderer.invoke('extensions:choose-folder'),
+    install: (folderPath: string) => ipcRenderer.invoke('extensions:install', folderPath),
+    installStore: (extensionId: string) => ipcRenderer.invoke('extensions:install-store', extensionId),
+    remove: (extensionId: string) => ipcRenderer.invoke('extensions:remove', extensionId),
+    openPopup: (extensionId: string) => ipcRenderer.invoke('extensions:open-popup', extensionId),
+  },
   importer: {
     listBrowsers: () => ipcRenderer.invoke('import:list-browsers'),
     scanBrowser: (browserId: string) => ipcRenderer.invoke('import:scan-browser', browserId),

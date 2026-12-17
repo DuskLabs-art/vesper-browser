@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { ArrowRight, ArrowLeft, Check, Shield, Lock, Minus, Square, X } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Check, Shield, Lock, Minus, Square, X, UserRound } from 'lucide-react';
 import { useBrowserStore } from '../../store/browserStore';
+import { MagneticButton } from '../chrome/MagneticButton';
 import {
   listImportBrowsers,
   scanImportBrowser,
@@ -11,6 +12,7 @@ import {
   minimizeWindow,
   toggleMaximizeWindow,
   closeWindow,
+  activateBrowserProfile,
 } from '../../lib/electronBridge';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -512,7 +514,7 @@ const CinematicReveal: React.FC<{ onEnter: () => void; onSkip: () => void }> = (
       <main>
         <span className="stitch-vibrant-welcome__eyebrow">● &nbsp; VESPER BROWSER 1.0 <b /> Fast, focused, private by design</span>
         <h1>Welcome to<br /><em>the new web</em></h1>
-        <button onClick={triggerLaunch} disabled={launched}>{launched ? 'Opening setup…' : 'Get Started'} <span>→</span></button>
+        <MagneticButton onClick={triggerLaunch} disabled={launched}>{launched ? 'Opening setup…' : 'Get Started'} <span>→</span></MagneticButton>
         <p>Ready to experience the distraction-free web</p>
       </main>
       <footer><span>⇩ &nbsp; Import bookmarks &amp; history</span><span>Press <kbd>ENTER</kbd> or <kbd>SPACE</kbd> to continue</span><button onClick={onSkip}>Skip setup &nbsp; Esc</button></footer>
@@ -884,7 +886,9 @@ const ImportDataStep: React.FC<{ onNext: () => void; onBack: () => void }> = ({ 
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState<number | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
-  const { addBookmark, addHistoryItem } = useBrowserStore();
+  const { addBookmark, addHistoryItem, profiles, activeProfileId, createProfile, switchProfile } = useBrowserStore();
+  const [newProfileName, setNewProfileName] = useState('');
+  const [profileStatus, setProfileStatus] = useState('');
   useEffect(() => { void listImportBrowsers().then(rows => { setDetected(rows); const first = rows.find(r => r.profiles.some(profile => profile.bookmarkCount > 0)) ?? rows.find(r => r.available); if (first) setSelectedBrowser(first.id as ImportBrowser); }); }, []);
   const scanSelectedBrowser = async () => {
     setImportError(null);
@@ -1015,7 +1019,7 @@ const ImportDataStep: React.FC<{ onNext: () => void; onBack: () => void }> = ({ 
   const Toggle = ({ active, onToggle }: { active: boolean; onToggle: () => void }) => (
     <button onClick={onToggle} className="relative shrink-0 transition-all"
       style={{ width: 48, height: 26, borderRadius: 13, backgroundColor: active ? '#7c3aed' : '#27272a', boxShadow: active ? '0 0 10px rgba(139,92,246,0.4)' : 'none', transition: 'all 200ms' }}>
-      <span style={{ position: 'absolute', top: 4, left: active ? 24 : 4, width: 18, height: 18, borderRadius: '50%', backgroundColor: 'white', transition: 'left 200ms cubic-bezier(0.34,1.56,0.64,1)', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
+      <span className={`settings-toggle-thumb${active ? ' is-on' : ''}`} style={{ position: 'absolute', top: 4, left: active ? 24 : 4, width: 18, height: 18, borderRadius: '50%', backgroundColor: 'white', transition: 'left 200ms cubic-bezier(0.34,1.56,0.64,1)', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
     </button>
   );
 
@@ -1086,6 +1090,31 @@ const ImportDataStep: React.FC<{ onNext: () => void; onBack: () => void }> = ({ 
             <p className="text-[16px] leading-relaxed" style={{ color: '#9b94ab', fontFamily: 'system-ui, -apple-system, sans-serif' }}>Import bookmarks from a detected local browser profile. History and passwords are not imported yet.</p>
           </div>
 
+          <div className="mb-7 rounded-xl px-5 py-4" style={{ background: 'rgba(30,22,42,.76)', border: '1px solid rgba(168,125,230,.24)' }}>
+            <div className="flex items-center gap-2 mb-3 text-sm font-semibold" style={{ color: '#e8ddfa' }}><UserRound size={16} /> Choose your Vesper profile</div>
+            <div className="flex gap-2">
+              <select aria-label="Choose Vesper profile" value={activeProfileId} className="min-w-0 flex-1 h-10 rounded-lg px-3 text-sm outline-none" style={{ color: '#f1eff5', background: '#15111e', border: '1px solid #3b2c50' }} onChange={async event => {
+                const id = event.target.value;
+                try { await activateBrowserProfile(id); switchProfile(id); setProfileStatus('Profile selected. Imported bookmarks and history will be saved here.'); }
+                catch (error) { setProfileStatus(error instanceof Error ? error.message : 'Could not switch profile.'); }
+              }}>
+                {profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}{profile.id === 'default' ? ' · Default' : ''}</option>)}
+              </select>
+              <form className="flex min-w-0 gap-2" onSubmit={async event => {
+                event.preventDefault();
+                const created = createProfile(newProfileName);
+                if (!created) return;
+                setNewProfileName('');
+                try { await activateBrowserProfile(created.id); setProfileStatus(`${created.name} selected. Imported data will be saved to this profile.`); }
+                catch (error) { setProfileStatus(error instanceof Error ? error.message : 'Could not open the new profile.'); }
+              }}>
+                <input value={newProfileName} onChange={event => setNewProfileName(event.target.value)} maxLength={32} placeholder="New profile" aria-label="New profile name" className="w-32 px-3 rounded-lg text-sm outline-none" style={{ color: '#f1eff5', background: '#15111e', border: '1px solid #3b2c50' }} />
+                <button type="submit" disabled={!newProfileName.trim()} className="rounded-lg px-3 text-sm font-medium disabled:opacity-50" style={{ color: '#fff', background: '#7040ad' }}>Create</button>
+              </form>
+            </div>
+            <p className="mt-2 text-xs" style={{ color: '#a99bb9' }}>{profileStatus || 'Choose a profile first; browser data you import below goes into it.'}</p>
+          </div>
+
           {/* Browser list */}
           <div className="flex flex-col gap-4 mb-8">
             {browsers.map((b, i) => {
@@ -1122,12 +1151,12 @@ const ImportDataStep: React.FC<{ onNext: () => void; onBack: () => void }> = ({ 
           </div>
 
           <button
-            className="w-full h-11 rounded-full text-[14px] font-bold text-white transition-all mb-6 disabled:opacity-60"
-            style={{ background: 'linear-gradient(100deg, #a56aff 0%, #7c3aed 52%, #6420bb 100%)', border: '1px solid rgba(231,219,255,0.30)', boxShadow: '0 7px 22px rgba(124,58,237,0.32), inset 0 1px 0 rgba(255,255,255,0.25)' }}
+            className="import-progress-button w-full h-11 rounded-full text-[14px] font-bold text-white transition-all mb-6 disabled:opacity-60"
+            style={{ background: 'linear-gradient(100deg, #a56aff 0%, #7c3aed 52%, #6420bb 100%)', border: '1px solid rgba(231,219,255,0.30)', boxShadow: '0 7px 22px rgba(124,58,237,0.32), inset 0 1px 0 rgba(255,255,255,0.25)', '--import-progress': `${importing ? (importProgress ?? 8) : 0}%` } as React.CSSProperties}
             onClick={() => void scanSelectedBrowser()}
             disabled={importing}
           >
-            {importing ? 'Scanning…' : `Scan selected ${browsers.find(browser => browser.id === selectedBrowser)?.label ?? 'browser'}`}
+            {importing ? `Scanning${importProgress !== null ? ` · ${importProgress}%` : '…'}` : `Scan selected ${browsers.find(browser => browser.id === selectedBrowser)?.label ?? 'browser'}`}
           </button>
           {(importStatus || importProgress !== null) && (
             <div className="mb-6 rounded-xl px-4 py-3" style={{ backgroundColor: '#171321', border: '1px solid #312545' }}>
@@ -1277,18 +1306,27 @@ const CloudSyncStep: React.FC<{ onNext: (synced: boolean) => void; onBack: () =>
 };
 
 // ─── Screen 4: Ready to Launch ────────────────────────────────────────────────
-const ReadyStep: React.FC<{ searchEngine: SearchEngine; onLaunch: () => void; onBack: () => void }> = ({ searchEngine, onLaunch, onBack }) => {
+const ReadyStep: React.FC<{ searchEngine: SearchEngine; onLaunch: (profileId: string) => void; onBack: () => void }> = ({ searchEngine, onLaunch, onBack }) => {
   const [setDefault, setSetDefault] = useState(false);
   const [visible, setVisible] = useState(false);
+  const { activeProfileId } = useBrowserStore();
+  const launch = async () => {
+    try {
+      await activateBrowserProfile(activeProfileId);
+      onLaunch(activeProfileId);
+    } catch (error) {
+      console.error('Could not activate the selected setup profile.', error);
+    }
+  };
   useEffect(() => { const t = setTimeout(() => setVisible(true), 50); return () => clearTimeout(t); }, []);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); onLaunch(); }
+      if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); void launch(); }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, []);
+  }, [activeProfileId]);
 
   const searchLabels: Record<SearchEngine, string> = { duckduckgo: 'DuckDuckGo Encrypted', google: 'Google Search', brave: 'Brave Search' };
 
@@ -1299,7 +1337,7 @@ const ReadyStep: React.FC<{ searchEngine: SearchEngine; onLaunch: () => void; on
         <img src="./vesper-planet-purple.png" alt="Vesper" />
         <h1>We're glad you chose us!</h1><h2>Enjoy our browser.</h2>
         <p><strong>We care about your privacy.</strong> Designed from the ground up with zero telemetry, tracker neutralization, and total ownership over your data.</p>
-        <button onClick={onLaunch}>Start Browsing <ArrowRight size={19} /></button>
+        <button onClick={() => void launch()}>Start Browsing <ArrowRight size={19} /></button>
         <small>Your private browsing session is ready to launch</small>
       </main>
       <footer><span>◉ Imported browser data stays on this device</span><span>Press <kbd>ENTER</kbd> or <kbd>SPACE</kbd> to launch</span><span>Finish <kbd>Esc</kbd></span></footer>
@@ -1382,7 +1420,7 @@ const ReadyStep: React.FC<{ searchEngine: SearchEngine; onLaunch: () => void; on
           {/* Launch button */}
           <div className="flex flex-col items-center gap-6" style={{ opacity: visible ? 1 : 0, transition: 'opacity 500ms ease 600ms' }}>
             <button
-              onClick={onLaunch}
+              onClick={() => void launch()}
               className="flex items-center gap-5 px-14 py-6 rounded-2xl text-[18px] font-semibold text-white transition-all"
               style={{ background: 'linear-gradient(135deg, #7c3aed, #9333ea)', boxShadow: '0 0 50px rgba(139,92,246,0.5)', minWidth: 340, justifyContent: 'center', fontFamily: 'system-ui, -apple-system, sans-serif' }}
               onMouseEnter={e => { const el = e.currentTarget as HTMLElement; el.style.boxShadow = '0 0 70px rgba(139,92,246,0.7)'; el.style.transform = 'scale(1.03)'; }}
@@ -1401,7 +1439,7 @@ const ReadyStep: React.FC<{ searchEngine: SearchEngine; onLaunch: () => void; on
         </div>
       </main>
 
-      <SetupFooter onBack={onBack} onContinue={onLaunch} showContinue={false} />
+      <SetupFooter onBack={onBack} onContinue={() => void launch()} showContinue={false} />
     </div>
   );
 };
@@ -1413,7 +1451,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
   const [searchEngine, setSearchEngine] = useState<SearchEngine>('duckduckgo');
 
 
-  const finish = () => {
+  const finish = (profileId: string = useBrowserStore.getState().activeProfileId) => {
+    const store = useBrowserStore.getState();
+    if (store.activeProfileId !== profileId) store.switchProfile(profileId);
     updateSettings({ defaultSearchEngine: searchEngine });
     localStorage.setItem('vesper_onboarding_done', '1');
     useBrowserStore.setState({

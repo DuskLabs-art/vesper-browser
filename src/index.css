@@ -2,34 +2,34 @@
 
 /* ── Obsidian Violet Browser Design System ── */
 :root {
-  --bg-base: #0b0c10;
-  --surface: #0f1015;
-  --surface-dim: #0d0e12;
-  --surface-low: #13151a;
-  --surface-container: #181a1f;
-  --surface-high: #282a2d;
-  --surface-highest: #333538;
-  --chrome-bg: #14121a;
-  --chrome-border: #252132;
-  --omni-bg: #1c1a24;
-  --omni-border: #2b2738;
-  --tab-active-bg: #221c32;
-  --tab-active-border: #3b3252;
-  --tab-hover-bg: #1a1624;
-  --section-label: #6e6880;
-  --bottom-status: #857f95;
-  --accent: #a078ff;
-  --accent-muted: #8b5cf6;
-  --secondary: #dbb8ff;
-  --secondary-container: #6807ba;
-  --coral: #ffb2b8;
-  --coral-active: #ff506f;
-  --cyan: #00dce6;
-  --text-primary: #f1eff5;
-  --text-secondary: #9b94ab;
-  --text-muted: #6e6880;
-  --text-dim: #868097;
-  --on-surface-variant: #e2bec0;
+  --bg-base: #0d0a13;
+  --surface: #13101b;
+  --surface-dim: #100d17;
+  --surface-low: #191421;
+  --surface-container: #201a2c;
+  --surface-high: #2b2339;
+  --surface-highest: #3a2d4c;
+  --chrome-bg: #15101e;
+  --chrome-border: #2d233d;
+  --omni-bg: #1b1525;
+  --omni-border: #3b2c51;
+  --tab-active-bg: #30213f;
+  --tab-active-border: #69428a;
+  --tab-hover-bg: #21182e;
+  --section-label: #9584aa;
+  --bottom-status: #a395b7;
+  --accent: #bd86ff;
+  --accent-muted: #9652ed;
+  --secondary: #e3c4ff;
+  --secondary-container: #7022b9;
+  --coral: #ffb1c4;
+  --coral-active: #ff6b91;
+  --cyan: #9bdcff;
+  --text-primary: #f7f1fc;
+  --text-secondary: #b6a9c4;
+  --text-muted: #8d7e9e;
+  --text-dim: #9b8baa;
+  --on-surface-variant: #f1c2dd;
 
   /* Animation tokens */
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -42,8 +42,6 @@
 
 * {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -576,6 +574,139 @@ button:active {
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
+  }
+}
+
+.stitch-vibrant-welcome main button.magnetic-button {
+  transform: translate3d(var(--magnetic-x, 0px), var(--magnetic-y, 0px), 0);
+  transition: transform 240ms cubic-bezier(.2, .8, .2, 1), box-shadow 240ms ease, filter 240ms ease;
+}
+
+.stitch-vibrant-welcome main button.magnetic-button:active:not(:disabled) {
+  transform: translate3d(var(--magnetic-x, 0px), var(--magnetic-y, 0px), 0) scale(.97);
+}
+
+/* Tiny, tactile browser interactions: responsive controls without perpetual motion. */
+.magnetic-button {
+  --magnetic-x: 0px;
+  --magnetic-y: 0px;
+  transform: translate3d(var(--magnetic-x), var(--magnetic-y), 0);
+  transition: transform 240ms cubic-bezier(.2, .8, .2, 1), box-shadow 240ms ease, filter 240ms ease;
+  will-change: transform;
+}
+
+.magnetic-button:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.magnetic-button:active:not(:disabled) {
+  transform: translate3d(var(--magnetic-x), var(--magnetic-y), 0) scale(.97);
+}
+
+.newtab-hero-mark {
+  animation: newtab-mark-enter 720ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.newtab-search-shell {
+  transform-origin: center;
+  animation: newtab-search-enter 660ms cubic-bezier(.16, 1, .3, 1) both 100ms;
+  transition: border-color 180ms ease, box-shadow 220ms ease, background-color 220ms ease, transform 220ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.newtab-search-shell:focus-within {
+  transform: scale(1.012);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, .28), 0 0 0 3px rgba(167, 139, 250, .07);
+}
+
+@keyframes newtab-mark-enter {
+  from { opacity: 0; transform: translateY(12px) scale(.94); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+@keyframes newtab-search-enter {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.settings-toggle-thumb.is-on {
+  animation: toggle-squash 300ms cubic-bezier(.2, .8, .2, 1);
+}
+
+@keyframes toggle-squash {
+  0% { transform: scaleX(1); }
+  42% { transform: scaleX(1.42); }
+  100% { transform: scaleX(1); }
+}
+
+.hold-confirm-button {
+  isolation: isolate;
+  touch-action: none;
+  user-select: none;
+}
+
+.hold-confirm-button:active {
+  transform: none;
+}
+
+.hold-confirm-progress {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: rgba(248, 113, 113, .22);
+  transition: width 40ms linear;
+  pointer-events: none;
+}
+
+.import-progress-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.import-progress-button::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: var(--import-progress, 0%);
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(228, 205, 255, .4), rgba(218, 187, 255, .12));
+  transition: width 240ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.vesper-tab-row.is-active {
+  view-transition-name: vesper-active-tab;
+}
+
+::view-transition-old(vesper-active-tab),
+::view-transition-new(vesper-active-tab) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(.2, .8, .2, 1);
+}
+
+.stitch-choice {
+  transition: transform 240ms cubic-bezier(.2, .8, .2, 1), background-color 180ms ease, border-color 180ms ease, box-shadow 220ms ease;
+}
+
+.stitch-choice:hover {
+  transform: translateY(-2px);
+}
+
+.stitch-choice:active {
+  transform: translateY(0) scale(.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .magnetic-button,
+  .newtab-hero-mark,
+  .newtab-search-shell,
+  .settings-toggle-thumb.is-on,
+  .stitch-choice,
+  ::view-transition-old(vesper-active-tab),
+  ::view-transition-new(vesper-active-tab) {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
   }
 }
 
@@ -1133,6 +1264,55 @@ button:active {
   align-items: center;
 }
 
+.setup-profile-picker {
+  width: min(100%, 420px);
+  margin-top: 1.6rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 16px;
+  background: rgba(20, 10, 35, .45);
+  color: #fff;
+  text-align: left;
+  backdrop-filter: blur(14px);
+}
+.setup-profile-picker .setup-profile-label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .6rem;
+  color: rgba(255,255,255,.82);
+  font-size: .82rem;
+  font-weight: 650;
+}
+.setup-profile-picker select,
+.setup-profile-picker input {
+  min-width: 0;
+  height: 2.5rem;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 9px;
+  padding: 0 .75rem;
+  outline: none;
+  background: rgba(15, 8, 25, .72);
+  color: #fff;
+  font: inherit;
+  font-size: .82rem;
+}
+.setup-profile-picker select { width: 100%; }
+.setup-profile-picker form { display: flex; gap: .5rem; margin-top: .6rem; }
+.setup-profile-picker input { flex: 1; }
+.setup-profile-picker form button {
+  flex: 0 0 auto;
+  margin: 0;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 9px;
+  padding: 0 .9rem;
+  background: rgba(255,255,255,.12);
+  color: #fff;
+  font-size: .8rem;
+}
+.setup-profile-picker form button:disabled { opacity: .45; }
+.setup-profile-picker small { display: block; margin-top: .55rem; }
+
 .stitch-finale main img {
   width: 13rem;
   height: 13rem;
@@ -1397,6 +1577,395 @@ button:active {
 
   .stitch-vibrant-welcome__eyebrow {
     font-size: .6rem
+  }
+}
+
+/* ── Vesper Eclipse Orchid visual system ──────────────────────────────── */
+.vesper-shell,
+.vesper-main,
+.vesper-viewport {
+  background: #0e0a14 !important;
+}
+
+.vesper-sidebar {
+  background: linear-gradient(165deg, #1c1427 0%, #17111f 52%, #120d19 100%) !important;
+  border-right: 1px solid rgba(202, 155, 255, .14) !important;
+  box-shadow: 12px 0 44px rgba(6, 3, 12, .18);
+}
+
+.vesper-sidebar .vesper-pinned-app,
+.vesper-sidebar .vesper-utility-action:first-of-type {
+  background: linear-gradient(145deg, rgba(63, 43, 82, .8), rgba(36, 26, 49, .94)) !important;
+  border-color: rgba(211, 174, 255, .14) !important;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .045), 0 5px 16px rgba(7, 3, 13, .14);
+}
+
+.vesper-sidebar .vesper-pinned-app:hover,
+.vesper-sidebar .vesper-utility-action:first-of-type:hover {
+  background: linear-gradient(145deg, rgba(92, 57, 121, .88), rgba(48, 32, 67, .98)) !important;
+  border-color: rgba(215, 179, 255, .32) !important;
+  box-shadow: 0 8px 22px rgba(125, 55, 183, .16), inset 0 1px rgba(255, 255, 255, .08);
+}
+
+.vesper-sidebar .vesper-tab-row {
+  border-radius: 10px !important;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 220ms cubic-bezier(.2,.8,.2,1) !important;
+}
+
+.vesper-sidebar .vesper-tab-row:not(.is-active):hover {
+  background: rgba(113, 77, 145, .17) !important;
+}
+
+.vesper-sidebar .vesper-tab-row.is-active {
+  background: linear-gradient(105deg, rgba(106, 59, 142, .48), rgba(69, 43, 92, .56)) !important;
+  border-color: rgba(202, 147, 255, .35) !important;
+  box-shadow: inset 2px 0 #c48aff, 0 5px 18px rgba(75, 35, 105, .12) !important;
+}
+
+.vesper-sidebar .vesper-new-tab-action:hover,
+.vesper-sidebar .vesper-utility-action:hover {
+  background: rgba(125, 78, 158, .17) !important;
+}
+
+.vesper-chrome-bar {
+  background: linear-gradient(90deg, #17111f 0%, #191320 48%, #15101c 100%) !important;
+  border-bottom: 1px solid rgba(195, 150, 240, .14) !important;
+  box-shadow: 0 8px 26px rgba(4, 2, 8, .12);
+}
+
+.vesper-chrome-bar > div button:hover {
+  background-color: rgba(153, 103, 197, .15) !important;
+  color: #f7eaff !important;
+}
+
+.vesper-address-bar {
+  background: linear-gradient(135deg, rgba(31, 24, 42, .96), rgba(26, 21, 36, .96)) !important;
+  border-color: rgba(180, 146, 211, .2) !important;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .035), 0 4px 16px rgba(7, 3, 13, .12);
+  transition: background 220ms ease, border-color 220ms ease, box-shadow 260ms ease, transform 260ms cubic-bezier(.2,.8,.2,1) !important;
+}
+
+.vesper-address-bar:hover {
+  border-color: rgba(191, 143, 243, .37) !important;
+}
+
+.vesper-address-bar.is-editing {
+  background: #21182e !important;
+  border-color: rgba(196, 138, 255, .68) !important;
+  box-shadow: 0 0 0 3px rgba(170, 99, 235, .13), 0 10px 28px rgba(5, 2, 10, .3) !important;
+  transform: scale(1.012);
+}
+
+.vesper-address-bar kbd {
+  background: rgba(195, 153, 235, .1) !important;
+  border-color: rgba(201, 164, 234, .17) !important;
+  color: #c8b4dd !important;
+}
+
+.vesper-newtab-page {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 64% 42% at 52% 32%, rgba(100, 49, 142, .21), transparent 76%),
+    radial-gradient(ellipse 42% 52% at 92% 95%, rgba(75, 39, 118, .16), transparent 75%),
+    linear-gradient(145deg, #100b17 0%, #100d17 47%, #0c0a13 100%) !important;
+}
+
+.vesper-newtab-page::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 13%;
+  left: 50%;
+  width: min(920px, 92vw);
+  height: min(470px, 54vh);
+  border: 1px solid rgba(186, 130, 235, .11);
+  border-radius: 50%;
+  transform: translateX(-50%) rotate(-14deg);
+  box-shadow: 0 0 90px rgba(115, 58, 165, .08), inset 0 0 70px rgba(103, 52, 150, .045);
+  pointer-events: none;
+}
+
+.vesper-newtab-page::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 38%, transparent 15%, rgba(8, 5, 13, .2) 100%);
+  pointer-events: none;
+}
+
+.vesper-newtab-content {
+  width: min(720px, 100%);
+  margin-top: -8px;
+}
+
+.vesper-newtab-content .newtab-hero-mark {
+  margin-bottom: 24px !important;
+}
+
+.vesper-newtab-content .newtab-hero-mark span {
+  background: rgba(181, 119, 255, .2) !important;
+  filter: blur(29px) !important;
+}
+
+.vesper-newtab-content .newtab-hero-mark img {
+  filter: drop-shadow(0 13px 28px rgba(154, 77, 230, .37)) !important;
+}
+
+.vesper-newtab-content .newtab-search-shell {
+  background: linear-gradient(135deg, rgba(31, 25, 41, .98), rgba(25, 21, 34, .98)) !important;
+  border-color: rgba(207, 171, 239, .17) !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .27), inset 0 1px rgba(255, 255, 255, .04) !important;
+}
+
+.vesper-newtab-content .newtab-search-shell:focus-within {
+  border-color: rgba(196, 139, 255, .55) !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .3), 0 0 0 4px rgba(158, 89, 219, .12) !important;
+}
+
+.vesper-newtab-content .newtab-search-shell > div:last-child {
+  border-color: rgba(213, 185, 241, .1) !important;
+  background: rgba(255, 255, 255, .014);
+}
+
+.vesper-newtab-content .newtab-search-shell button[type="submit"] {
+  background: linear-gradient(135deg, #b578f7, #8752d7) !important;
+  color: white !important;
+  box-shadow: 0 4px 14px rgba(128, 65, 201, .28);
+}
+
+.newtab-tagline {
+  margin: 14px 0 22px;
+  color: #bcaecb;
+  font-size: 13px;
+  letter-spacing: .015em;
+  animation: newtab-search-enter 620ms cubic-bezier(.16, 1, .3, 1) both 170ms;
+}
+
+.newtab-shortcuts,
+.newtab-recent {
+  animation: newtab-search-enter 660ms cubic-bezier(.16, 1, .3, 1) both 220ms;
+}
+
+.newtab-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 2px 10px;
+  color: #8f7c9f;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.newtab-section-heading > span:first-child,
+.newtab-section-heading > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.newtab-section-heading > span:last-child,
+.newtab-section-heading > button {
+  color: #796b89;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .015em;
+  text-transform: none;
+}
+
+.newtab-section-heading > button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.newtab-section-heading > button:hover {
+  color: #d2aaff;
+}
+
+.newtab-shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.newtab-shortcut {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  height: 54px;
+  padding: 0 13px;
+  overflow: hidden;
+  border: 1px solid rgba(211, 183, 238, .13);
+  border-radius: 13px;
+  background: linear-gradient(140deg, rgba(32, 25, 43, .92), rgba(25, 21, 34, .92));
+  color: #ded4e8;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .025), 0 7px 20px rgba(4, 2, 8, .1);
+  transition: transform 230ms cubic-bezier(.2,.8,.2,1), border-color 200ms ease, background 200ms ease, box-shadow 200ms ease;
+}
+
+.newtab-shortcut::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: var(--shortcut-accent, #b578f7);
+  opacity: .62;
+}
+
+.newtab-shortcut img {
+  width: 23px;
+  height: 23px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--shortcut-accent, #b578f7) 33%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--shortcut-accent, #b578f7) 13%, #1c1527);
+  object-fit: contain;
+}
+
+.newtab-shortcut span {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.newtab-shortcut-arrow {
+  width: 13px;
+  height: 13px;
+  margin-left: auto;
+  color: var(--shortcut-accent, #b578f7);
+  opacity: 0;
+  transform: translate(-3px, 3px);
+  transition: opacity 180ms ease, transform 200ms ease;
+}
+
+.newtab-shortcut:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--shortcut-accent, #b578f7) 45%, transparent);
+  background: linear-gradient(140deg, rgba(47, 34, 62, .98), rgba(30, 24, 42, .98));
+  box-shadow: 0 12px 25px rgba(4, 2, 8, .24), 0 0 22px color-mix(in srgb, var(--shortcut-accent, #b578f7) 10%, transparent);
+}
+
+.newtab-shortcut:hover .newtab-shortcut-arrow {
+  opacity: .8;
+  transform: translate(0, 0);
+}
+
+.shortcut-blue { --shortcut-accent: #88bdff; }
+.shortcut-rose { --shortcut-accent: #ff91c3; }
+.shortcut-coral { --shortcut-accent: #ff817f; }
+.shortcut-mint { --shortcut-accent: #73e3bd; }
+.shortcut-lilac { --shortcut-accent: #c1a1ff; }
+
+.newtab-recent {
+  margin-top: 22px;
+}
+
+.newtab-recent-list {
+  display: grid;
+  gap: 4px;
+}
+
+.newtab-recent-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 35px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #d4c9df;
+  text-align: left;
+  cursor: pointer;
+  transition: background 170ms ease, border-color 170ms ease, transform 220ms cubic-bezier(.2,.8,.2,1);
+}
+
+.newtab-recent-entry:hover {
+  transform: translateX(3px);
+  border-color: rgba(193, 150, 231, .13);
+  background: rgba(79, 55, 101, .2);
+}
+
+.newtab-recent-entry img,
+.newtab-recent-dot {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  border-radius: 5px;
+  object-fit: contain;
+}
+
+.newtab-recent-dot {
+  background: linear-gradient(135deg, #d8a8ff, #7653d2);
+  box-shadow: 0 0 13px rgba(176, 111, 242, .45);
+}
+
+.newtab-recent-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.newtab-recent-domain {
+  margin-left: auto;
+  overflow: hidden;
+  color: #887998;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vesper-settings-card {
+  background: linear-gradient(145deg, #17121f, #110e18) !important;
+  border-color: rgba(199, 153, 240, .22) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 32px 90px rgba(0, 0, 0, .58), 0 0 60px rgba(123, 67, 161, .12) !important;
+}
+
+.vesper-settings-nav {
+  background: linear-gradient(180deg, #191321, #130f1a) !important;
+  border-right-color: rgba(194, 152, 230, .13) !important;
+}
+
+.vesper-settings-card nav button:hover {
+  background-color: rgba(158, 102, 199, .15) !important;
+}
+
+.vesper-library-page {
+  background:
+    radial-gradient(ellipse 70% 42% at 50% 0%, rgba(109, 61, 145, .13), transparent 75%),
+    #100d16 !important;
+}
+
+.vesper-downloads-drawer {
+  background: linear-gradient(145deg, rgba(31, 24, 42, .98), rgba(20, 16, 28, .98)) !important;
+  border-color: rgba(195, 144, 244, .3) !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .55), 0 0 36px rgba(124, 65, 178, .16) !important;
+}
+
+@media (max-width: 700px) {
+  .newtab-shortcut-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vesper-newtab-page { justify-content: flex-start; padding-top: 34px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .newtab-tagline,
+  .newtab-shortcuts,
+  .newtab-recent {
+    animation: none !important;
   }
 }
 

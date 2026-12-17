@@ -61,7 +61,7 @@ export const DownloadsDrawer: React.FC = () => {
 
       {/* Active Downloads Popover / Flyout (Pixel-Anchored) */}
       <div
-        className="absolute top-[60px] right-7 w-[380px] bg-[#181920]/95 backdrop-blur-xl border border-purple-500/30 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.7),0_0_30px_rgba(147,51,234,0.18)] p-4 z-50 text-xs flex flex-col select-none animate-entrance"
+        className="vesper-downloads-drawer absolute top-[60px] right-7 w-[380px] bg-[#181920]/95 backdrop-blur-xl border border-purple-500/30 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.7),0_0_30px_rgba(147,51,234,0.18)] p-4 z-50 text-xs flex flex-col select-none animate-entrance"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header: "Downloads • 1 file" + "Show folder" link + close button (✕) */}

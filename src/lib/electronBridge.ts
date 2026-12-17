@@ -42,6 +42,8 @@ export interface ElectronPermissionsAPI {
   set: (origin: string, permission: SitePermission, allowed: boolean) => Promise<SitePermissionRules>;
 }
 
+export interface BrowserExtension { id: string; name: string; version: string; path: string; hasPopup: boolean }
+
 export interface UpdateStatus {
   state: 'checking' | 'available' | 'up-to-date' | 'downloading' | 'ready' | 'error';
   version?: string;
@@ -54,6 +56,15 @@ export interface ImportedBrowser { id: string; name: string; available: boolean;
 export interface ImportedBookmark { title: string; url: string; folder: string }
 
 export interface ElectronAPI {
+  profiles: { activate: (profileId: string) => Promise<{ activeProfileId: string; extensions: BrowserExtension[] }> };
+  extensions: {
+    list: () => Promise<BrowserExtension[]>;
+    chooseFolder: () => Promise<string | null>;
+    install: (folderPath: string) => Promise<{ canceled: boolean; extensions: BrowserExtension[] }>;
+    installStore: (extensionId: string) => Promise<{ canceled: boolean; extensions: BrowserExtension[] }>;
+    remove: (extensionId: string) => Promise<BrowserExtension[]>;
+    openPopup: (extensionId: string) => Promise<boolean>;
+  };
   importer: { listBrowsers: () => Promise<ImportedBrowser[]>; scanBrowser: (browserId: string) => Promise<ImportedBrowser>; importBookmarks: (browserId: string, profileName: string) => Promise<ImportedBookmark[]>; importHistory: (browserId: string, profileName: string) => Promise<{ url: string; title: string; visitedAt: number }[]>; importBookmarksHtml: () => Promise<ImportedBookmark[]> };
   window: ElectronWindowAPI;
   shell: ElectronShellAPI;
@@ -99,6 +110,34 @@ export function subscribeUpdates(cb: (status: UpdateStatus) => void): () => void
 
 export async function listSitePermissions(): Promise<SitePermissionRules> {
   return isElectron() ? window.electronAPI!.permissions.list() : {};
+}
+
+export async function activateBrowserProfile(profileId: string) {
+  return isElectron() ? window.electronAPI!.profiles.activate(profileId) : { activeProfileId: profileId, extensions: [] as BrowserExtension[] };
+}
+
+export async function listBrowserExtensions(): Promise<BrowserExtension[]> {
+  return isElectron() ? window.electronAPI!.extensions.list() : [];
+}
+
+export async function chooseExtensionFolder(): Promise<string | null> {
+  return isElectron() ? window.electronAPI!.extensions.chooseFolder() : null;
+}
+
+export async function installBrowserExtension(folderPath: string): Promise<{ canceled: boolean; extensions: BrowserExtension[] }> {
+  return isElectron() ? window.electronAPI!.extensions.install(folderPath) : { canceled: true, extensions: [] };
+}
+
+export async function installBrowserStoreExtension(extensionId: string): Promise<{ canceled: boolean; extensions: BrowserExtension[] }> {
+  return isElectron() ? window.electronAPI!.extensions.installStore(extensionId) : { canceled: true, extensions: [] };
+}
+
+export async function removeBrowserExtension(extensionId: string): Promise<BrowserExtension[]> {
+  return isElectron() ? window.electronAPI!.extensions.remove(extensionId) : [];
+}
+
+export async function openBrowserExtension(extensionId: string): Promise<boolean> {
+  return isElectron() ? window.electronAPI!.extensions.openPopup(extensionId) : false;
 }
 
 export async function setSitePermission(origin: string, permission: SitePermission, allowed: boolean): Promise<SitePermissionRules> {

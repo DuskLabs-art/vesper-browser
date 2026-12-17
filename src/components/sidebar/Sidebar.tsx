@@ -1,8 +1,8 @@
 import React from 'react';
-import { Plus, ChevronDown, Settings, Download, X, Globe, VolumeX } from 'lucide-react';
+import { Plus, ChevronDown, Settings, Download, X, Globe, VolumeX, CircleHelp } from 'lucide-react';
 import { useBrowserStore } from '../../store/browserStore';
 
-export const Sidebar: React.FC = () => {
+export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour }) => {
   const {
     sidebarCollapsed,
     tabs,
@@ -21,10 +21,21 @@ export const Sidebar: React.FC = () => {
   const currentTabs = tabs.filter(t => t.workspaceId === activeWorkspaceId);
   const activeDownloadsCount = downloads.filter(d => d.state === 'progressing').length || (downloads.length > 0 ? downloads.length : 1);
 
+  const activateTab = (tabId: string) => {
+    const doc = document as Document & {
+      startViewTransition?: (callback: () => void) => unknown;
+    };
+    if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      doc.startViewTransition(() => setActiveTab(tabId));
+    } else {
+      setActiveTab(tabId);
+    }
+  };
+
   if (sidebarCollapsed) return null;
 
   return (
-    <aside className="w-[224px] min-w-[224px] max-w-[224px] flex-shrink-0 bg-[#211b32] border-r border-[#312944] flex flex-col justify-between p-3 select-none z-40 h-full">
+    <aside className="vesper-sidebar w-[224px] min-w-[224px] max-w-[224px] flex-shrink-0 flex flex-col justify-between p-3 select-none z-40 h-full">
       {/* ── TOP SECTION ── */}
       <div className="flex flex-col min-h-0 flex-1">
         {/* Header: Vesper Actual Grey Monogram + Chevron Dropdown */}
@@ -57,7 +68,7 @@ export const Sidebar: React.FC = () => {
           <button
             type="button"
             onClick={() => createTab('https://mail.google.com', activeWorkspaceId)}
-            className="bg-[#2b2540] hover:bg-[#342e4d] h-12 flex items-center justify-center rounded-xl transition-all duration-200 group shadow-sm hover:scale-[1.02] active:scale-95 cursor-pointer border border-white/5"
+            className="vesper-pinned-app bg-[#2b2540] hover:bg-[#342e4d] h-12 flex items-center justify-center rounded-xl transition-all duration-200 group shadow-sm hover:scale-[1.02] active:scale-95 cursor-pointer border border-white/5"
             title="Open Gmail"
           >
             <svg className="w-5 h-5 transition-transform duration-200 group-hover:scale-110" viewBox="0 0 24 24">
@@ -72,7 +83,7 @@ export const Sidebar: React.FC = () => {
           <button
             type="button"
             onClick={() => createTab('https://google.com', activeWorkspaceId)}
-            className="bg-[#2b2540] hover:bg-[#342e4d] h-12 flex items-center justify-center rounded-xl transition-all duration-200 group shadow-sm hover:scale-[1.02] active:scale-95 cursor-pointer border border-white/5"
+            className="vesper-pinned-app bg-[#2b2540] hover:bg-[#342e4d] h-12 flex items-center justify-center rounded-xl transition-all duration-200 group shadow-sm hover:scale-[1.02] active:scale-95 cursor-pointer border border-white/5"
             title="Open Google"
           >
             <svg className="w-5 h-5 transition-transform duration-200 group-hover:scale-110" viewBox="0 0 24 24">
@@ -88,7 +99,7 @@ export const Sidebar: React.FC = () => {
         <button
           type="button"
           onClick={() => createTab('vesper://newtab', activeWorkspaceId)}
-          className="w-full min-h-[40px] py-2 px-3 rounded-lg text-neutral-200 hover:text-white hover:bg-[#2b2540] transition-all duration-150 flex items-center gap-2.5 mb-2 cursor-pointer group active:scale-[0.99]"
+          className="vesper-new-tab-action w-full min-h-[40px] py-2 px-3 rounded-lg text-neutral-200 hover:text-white hover:bg-[#2b2540] transition-all duration-150 flex items-center gap-2.5 mb-2 cursor-pointer group active:scale-[0.99]"
         >
           <div className="w-5 h-5 flex items-center justify-center shrink-0">
             <Plus className="w-3.5 h-3.5 text-neutral-300 group-hover:text-purple-300 transition-colors" />
@@ -113,10 +124,10 @@ export const Sidebar: React.FC = () => {
             return (
               <div
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`group min-h-[38px] py-1.5 px-3 rounded-lg flex items-center gap-2.5 cursor-pointer transition-all duration-150 border ${
+                onClick={() => activateTab(tab.id)}
+                className={`vesper-tab-row group min-h-[38px] py-1.5 px-3 rounded-lg flex items-center gap-2.5 cursor-pointer transition-all duration-150 border ${
                   isActive
-                    ? 'bg-[#33294a] text-white font-medium border-[#57466f] shadow-sm'
+                    ? 'is-active bg-[#33294a] text-white font-medium border-[#57466f] shadow-sm'
                     : 'text-neutral-300 hover:text-white hover:bg-[#2b2540] border-transparent font-normal'
                 }`}
               >
@@ -181,11 +192,20 @@ export const Sidebar: React.FC = () => {
 
       {/* ── BOTTOM SECTION: Generous, Premium Pills ── */}
       <div className="pt-3 border-t border-[#312944] space-y-1.5 flex-shrink-0">
+        <button
+          type="button"
+          onClick={onStartTour}
+          className="vesper-utility-action w-full min-h-[40px] hover:bg-[#2b2540] px-3.5 py-2 rounded-lg flex items-center gap-2.5 text-sm text-neutral-400 hover:text-white transition-all cursor-pointer group active:scale-[0.99]"
+          title="Take the Vesper tour"
+        >
+          <CircleHelp className="w-4 h-4 text-neutral-400 group-hover:text-purple-300 transition-colors" />
+          <span className="font-normal text-[13px]">Quick tour</span>
+        </button>
         {/* Downloads Trigger Pill */}
         <button
           type="button"
           onClick={() => setDownloadsDrawerOpen(!downloadsDrawerOpen)}
-          className="w-full min-h-[42px] bg-[#2b2540] hover:bg-[#342e4d] px-3.5 py-2 rounded-lg flex items-center justify-between text-sm cursor-pointer transition-all border border-white/5 group shadow-sm active:scale-[0.99]"
+          className="vesper-utility-action w-full min-h-[42px] bg-[#2b2540] hover:bg-[#342e4d] px-3.5 py-2 rounded-lg flex items-center justify-between text-sm cursor-pointer transition-all border border-white/5 group shadow-sm active:scale-[0.99]"
           title="Downloads (Ctrl+J)"
         >
           <div className="flex items-center gap-2.5 text-neutral-200 group-hover:text-white">
@@ -201,7 +221,7 @@ export const Sidebar: React.FC = () => {
         <button
           type="button"
           onClick={() => setSettingsModalOpen(true)}
-          className="w-full min-h-[40px] hover:bg-[#2b2540] px-3.5 py-2 rounded-lg flex items-center gap-2.5 text-sm text-neutral-400 hover:text-white transition-all cursor-pointer group active:scale-[0.99]"
+          className="vesper-utility-action w-full min-h-[40px] hover:bg-[#2b2540] px-3.5 py-2 rounded-lg flex items-center gap-2.5 text-sm text-neutral-400 hover:text-white transition-all cursor-pointer group active:scale-[0.99]"
           title="Settings (Ctrl+,)"
         >
           <Settings className="w-4 h-4 text-neutral-400 group-hover:text-purple-300 transition-colors" />

@@ -11,9 +11,11 @@ import {
 import { autoUpdater } from 'electron-updater';
 import { ElectronBlocker } from '@ghostery/adblocker-electron';
 import fetch from 'cross-fetch';
+import extractZip from 'extract-zip';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
+import { clearSessionSiteData } from './siteData';
 import type { DownloadItem, WebContents } from 'electron';
 
 let mainWindow: BrowserWindow | null = null;
@@ -26,6 +28,8 @@ let blocker: ElectronBlocker | null = null;
 type PermissionName = 'notifications' | 'geolocation' | 'media' | 'clipboard-sanitized-write';
 type PermissionRules = Record<string, PermissionName[]>;
 let permissionRules: PermissionRules = {};
+let browserProfileId = 'default';
+const wiredSessions = new WeakSet<Electron.Session>();
 const CONTROLLED_PERMISSIONS = new Set<PermissionName>(['notifications', 'geolocation', 'media', 'clipboard-sanitized-write']);
 
 function chromeUserAgent(): string {
@@ -47,7 +51,146 @@ function isNavigableUrl(value: string): boolean {
 }
 
 function browseSession() {
-  return session.fromPartition('persist:vesper');
+  const partition = browserProfileId === 'default' ? 'persist:vesper' : `persist:vesper-${browserProfileId}`;
+  return session.fromPartition(partition);
+}
+
+function safeProfileId(value: unknown): string {
+  return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value) ? value : 'default';
+}
+
+function profileStatePath() {
+  return path.join(app.getPath('userData'), 'active-browser-profile.json');
+}
+
+function loadActiveProfile() {
+  try {
+    browserProfileId = safeProfileId(JSON.parse(fs.readFileSync(profileStatePath(), 'utf8')).activeProfileId);
+  } catch { browserProfileId = 'default'; }
+}
+
+function saveActiveProfile() {
+  fs.writeFileSync(profileStatePath(), JSON.stringify({ activeProfileId: browserProfileId }, null, 2), 'utf8');
+}
+
+type StoredExtension = { path: string; id?: string; name?: string; version?: string };
+type StoredExtensions = Record<string, StoredExtension[]>;
+
+function extensionsFilePath() {
+  return path.join(app.getPath('userData'), 'browser-extensions.json');
+}
+
+function readStoredExtensions(): StoredExtensions {
+  try {
+    const value = JSON.parse(fs.readFileSync(extensionsFilePath(), 'utf8')) as StoredExtensions;
+    return Object.fromEntries(Object.entries(value).filter(([, list]) => Array.isArray(list)));
+  } catch { return {}; }
+}
+
+function writeStoredExtensions(value: StoredExtensions) {
+  fs.writeFileSync(extensionsFilePath(), JSON.stringify(value, null, 2), 'utf8');
+}
+
+function extensionInfo(extension: Electron.Extension) {
+  const manifest = extension.manifest as { action?: { default_popup?: string }; browser_action?: { default_popup?: string } };
+  return {
+    id: extension.id,
+    name: extension.name,
+    version: extension.version,
+    path: extension.path,
+    hasPopup: Boolean(manifest.action?.default_popup || manifest.browser_action?.default_popup),
+  };
+}
+
+async function restoreExtensionsForProfile(profileId: string, ses: Electron.Session) {
+  const saved = readStoredExtensions()[profileId] ?? [];
+  const loaded = new Set(ses.extensions.getAllExtensions().map(extension => extension.id));
+  const retained: StoredExtension[] = [];
+  for (const extension of saved) {
+    try {
+      const current = extension.id ? ses.extensions.getExtension(extension.id) : null;
+      const active = current ?? await ses.extensions.loadExtension(extension.path);
+      retained.push({ path: extension.path, id: active.id, name: active.name, version: active.version });
+      loaded.add(active.id);
+    } catch (error) {
+      console.warn(`Could not load browser extension at ${extension.path}:`, error);
+    }
+  }
+  const all = ses.extensions.getAllExtensions().filter(extension => loaded.has(extension.id));
+  return all.map(extensionInfo);
+}
+
+function rememberExtension(profileId: string, extension: Electron.Extension) {
+  const saved = readStoredExtensions();
+  const list = saved[profileId] ?? [];
+  saved[profileId] = [...list.filter(item => item.id !== extension.id && item.path !== extension.path), { path: extension.path, id: extension.id, name: extension.name, version: extension.version }];
+  writeStoredExtensions(saved);
+}
+
+async function requestExtensionInstallApproval(name: string, permissions: string[]) {
+  if (!mainWindow) return false;
+  const detail = permissions.length
+    ? `Requested extension permissions: ${permissions.join(', ')}. Extensions can read or change data on websites according to the permissions shown by their manifest.`
+    : 'This extension declares no required permissions in its manifest. Its behavior is still controlled by its code.';
+  const result = await dialog.showMessageBox(mainWindow, { type: 'warning', title: 'Add extension to Vesper?', message: `Add “${name}” to this browser profile?`, detail, buttons: ['Add extension', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true });
+  return result.response === 0;
+}
+
+async function installExtensionFolder(folder: string, ses: Electron.Session, profileId: string, approved = false) {
+  const manifestPath = path.join(folder, 'manifest.json');
+  if (!fs.existsSync(manifestPath) || !fs.statSync(manifestPath).isFile()) throw new Error('This folder does not contain manifest.json.');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { name?: string; version?: string; permissions?: string[]; host_permissions?: string[] };
+  if (!manifest.name || !manifest.version) throw new Error('The extension manifest needs a name and version.');
+  const permissions = [...(manifest.permissions ?? []), ...(manifest.host_permissions ?? [])];
+  if (!approved && !await requestExtensionInstallApproval(manifest.name, permissions)) return { canceled: true, extensions: ses.extensions.getAllExtensions().map(extensionInfo) };
+  const extension = await ses.extensions.loadExtension(folder);
+  rememberExtension(profileId, extension);
+  return { canceled: false, extensions: ses.extensions.getAllExtensions().map(extensionInfo) };
+}
+
+async function downloadStoreExtension(extensionId: string, profileId: string) {
+  if (!/^[a-p]{32}$/.test(extensionId)) throw new Error('This is not a valid Chrome Web Store extension link.');
+  const params = new URLSearchParams({ response: 'redirect', prodversion: process.versions.chrome || '131.0.0.0', acceptformat: 'crx2,crx3', x: `id=${extensionId}&installsource=ondemand&uc` });
+  const response = await fetch(`https://clients2.google.com/service/update2/crx?${params.toString()}`, { redirect: 'follow' });
+  if (!response.ok) throw new Error(`The Chrome Web Store download failed (${response.status}).`);
+  const size = Number(response.headers.get('content-length') ?? 0);
+  if (size > 100 * 1024 * 1024) throw new Error('This extension package is larger than Vesper allows.');
+  const packageBuffer = Buffer.from(await response.arrayBuffer());
+  if (packageBuffer.length > 100 * 1024 * 1024 || packageBuffer.length < 16 || packageBuffer.toString('ascii', 0, 4) !== 'Cr24') throw new Error('The extension store returned an invalid package.');
+  const crxVersion = packageBuffer.readUInt32LE(4);
+  let zipStart = 0;
+  if (crxVersion === 3) zipStart = 12 + packageBuffer.readUInt32LE(8);
+  else if (crxVersion === 2) zipStart = 16 + packageBuffer.readUInt32LE(8) + packageBuffer.readUInt32LE(12);
+  else throw new Error(`Unsupported extension package version: ${crxVersion}.`);
+  if (zipStart >= packageBuffer.length) throw new Error('The extension package is incomplete.');
+
+  const root = path.join(app.getPath('userData'), 'store-extensions', safeProfileId(profileId));
+  const installPath = path.join(root, extensionId);
+  fs.mkdirSync(root, { recursive: true });
+  const temporary = fs.mkdtempSync(path.join(root, '.install-'));
+  const zipPath = path.join(temporary, 'extension.zip');
+  const unpackedPath = path.join(temporary, 'unpacked');
+  try {
+    fs.writeFileSync(zipPath, packageBuffer.subarray(zipStart));
+    await extractZip(zipPath, { dir: unpackedPath });
+    const manifestPath = path.join(unpackedPath, 'manifest.json');
+    if (!fs.existsSync(manifestPath)) throw new Error('The downloaded package has no extension manifest.');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { name?: string; version?: string; permissions?: string[]; host_permissions?: string[] };
+    if (!manifest.name || !manifest.version) throw new Error('The downloaded extension manifest is invalid.');
+    if (!await requestExtensionInstallApproval(manifest.name, [...(manifest.permissions ?? []), ...(manifest.host_permissions ?? [])])) return null;
+    fs.rmSync(installPath, { recursive: true, force: true });
+    fs.renameSync(unpackedPath, installPath);
+    return installPath;
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+}
+
+function extensionPopupPath(extension: Electron.Extension): string | null {
+  const manifest = extension.manifest as { action?: { default_popup?: string }; browser_action?: { default_popup?: string } };
+  const popup = manifest.action?.default_popup || manifest.browser_action?.default_popup;
+  if (!popup) return null;
+  return `${extension.url}/${popup.replace(/^\/+/, '')}`;
 }
 
 function originFor(url: string): string | null {
@@ -98,6 +241,8 @@ async function setupBlocker(ses: Electron.Session) {
 }
 
 function wireSession(ses: Electron.Session) {
+  if (wiredSessions.has(ses)) return;
+  wiredSessions.add(ses);
   ses.setUserAgent(chromeUserAgent());
 
   // Site capabilities are denied unless the user has granted that exact
@@ -151,10 +296,32 @@ function wireSession(ses: Electron.Session) {
       downloadItems.delete(id);
     });
   });
+
+  applyBlockerState(ses);
 }
 
 function attachWebContents(contents: WebContents) {
   const isDev = process.env.NODE_ENV === 'development';
+  contents.on('dom-ready', () => {
+    const url = contents.getURL();
+    if (!url.startsWith('https://')) return;
+    // Ask before a site starts a WebAuthn registration. The actual credential
+    // is created by Chromium and the system authenticator, never by Vesper.
+    void contents.executeJavaScript(`(() => {
+      const credentials = navigator.credentials;
+      if (!credentials || credentials.__vesperCreateWrapped) return;
+      const originalCreate = credentials.create.bind(credentials);
+      const wrappedCreate = function(options) {
+        if (!options || !options.publicKey) return originalCreate(options);
+        const host = location.hostname;
+        const allow = window.confirm('Save a passkey for ' + host + ' for next time?\\n\\nContinue to your device authenticator (such as Windows Hello or a security key). Vesper does not store your passkey.');
+        if (!allow) return Promise.reject(new DOMException('Passkey creation was canceled.', 'NotAllowedError'));
+        return originalCreate(options);
+      };
+      Object.defineProperty(credentials, 'create', { configurable: true, value: wrappedCreate });
+      Object.defineProperty(credentials, '__vesperCreateWrapped', { value: true });
+    })();`).catch(() => {});
+  });
   contents.setWindowOpenHandler(({ url }) => {
     if (isNavigableUrl(url)) mainWindow?.webContents.send('browser:new-tab', url);
     return { action: 'deny' };
@@ -440,6 +607,53 @@ function readHtmlBookmarks(filePath: string) {
 }
 
 function registerIpcHandlers() {
+  ipcMain.handle('profiles:activate', async (_event, value: unknown) => {
+    browserProfileId = safeProfileId(value);
+    saveActiveProfile();
+    const ses = browseSession();
+    wireSession(ses);
+    applyBlockerState(ses);
+    return { activeProfileId: browserProfileId, extensions: await restoreExtensionsForProfile(browserProfileId, ses) };
+  });
+  ipcMain.handle('extensions:list', async () => browseSession().extensions.getAllExtensions().map(extensionInfo));
+  ipcMain.handle('extensions:choose-folder', async () => {
+    if (!mainWindow) return null;
+    const result = await dialog.showOpenDialog(mainWindow, { title: 'Choose an unpacked extension folder', properties: ['openDirectory'] });
+    return result.canceled ? null : result.filePaths[0] ?? null;
+  });
+  ipcMain.handle('extensions:install', async (_event, folderPath: unknown) => {
+    if (typeof folderPath !== 'string' || !path.isAbsolute(folderPath)) throw new Error('Choose a valid extension folder.');
+    const result = await installExtensionFolder(folderPath, browseSession(), browserProfileId);
+    return result;
+  });
+  ipcMain.handle('extensions:install-store', async (_event, extensionId: unknown) => {
+    if (typeof extensionId !== 'string') throw new Error('Invalid store extension link.');
+    const installPath = await downloadStoreExtension(extensionId, browserProfileId);
+    if (!installPath) return { canceled: true, extensions: browseSession().extensions.getAllExtensions().map(extensionInfo) };
+    const result = await installExtensionFolder(installPath, browseSession(), browserProfileId, true);
+    return result;
+  });
+  ipcMain.handle('extensions:remove', (_event, extensionId: unknown) => {
+    if (typeof extensionId !== 'string') throw new Error('Invalid extension id.');
+    const ses = browseSession();
+    ses.extensions.removeExtension(extensionId);
+    const saved = readStoredExtensions();
+    saved[browserProfileId] = (saved[browserProfileId] ?? []).filter(item => item.id !== extensionId);
+    writeStoredExtensions(saved);
+    return ses.extensions.getAllExtensions().map(extensionInfo);
+  });
+  ipcMain.handle('extensions:open-popup', async (_event, extensionId: unknown) => {
+    if (typeof extensionId !== 'string') return false;
+    const extension = browseSession().extensions.getExtension(extensionId);
+    if (!extension) return false;
+    const url = extensionPopupPath(extension);
+    if (!url) return false;
+    const popup = new BrowserWindow({ width: 380, height: 560, parent: mainWindow ?? undefined, show: false, autoHideMenuBar: true, webPreferences: { session: browseSession(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    await popup.loadURL(url);
+    popup.show();
+    return true;
+  });
+
   ipcMain.handle('import:list-browsers', async () => (await browserProfiles()).map(({ id, name, available, profiles }) => ({ id, name, available, profiles: profiles.map(({ name: profileName, bookmarkCount, historyCount }) => ({ name: profileName, bookmarkCount, historyCount })) })));
   ipcMain.handle('import:scan-browser', async (_e, browserId: string) => {
     const browser = (await browserProfiles()).find((candidate) => candidate.id === browserId);
@@ -515,12 +729,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('privacy:clear-site-data', async () => {
-    const ses = browseSession();
-    await ses.clearStorageData({
-      storages: ['cookies', 'filesystem', 'indexdb', 'localstorage', 'serviceworkers', 'cachestorage', 'websql'],
-    });
-    await ses.clearCache();
-    await ses.clearAuthCache();
+    await clearSessionSiteData(browseSession());
     return true;
   });
 
@@ -559,12 +768,14 @@ if (process.platform === 'win32') {
 
 app.commandLine.appendSwitch('enable-features', 'OverlayScrollbar,FluentOverlayScrollbar');
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   downloadPath = app.getPath('downloads');
+  loadActiveProfile();
   loadPermissionRules();
   wireSession(browseSession());
   void setupBlocker(browseSession());
   registerIpcHandlers();
+  await restoreExtensionsForProfile(browserProfileId, browseSession());
 
   app.on('web-contents-created', (_event, contents) => {
     contents.on('will-attach-webview', (event, webPreferences, params) => {

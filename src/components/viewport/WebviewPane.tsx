@@ -3,14 +3,14 @@ import type { Tab } from '../../types/browser';
 import { useBrowserStore } from '../../store/browserStore';
 import { NewTabPage } from './NewTabPage';
 import { BookmarksPage, HistoryPage, DownloadsPage } from './InternalPages';
-import { isElectron } from '../../lib/electronBridge';
+import { installBrowserStoreExtension, isElectron } from '../../lib/electronBridge';
 import {
   emitFoundInPage,
   registerWebview,
   unregisterWebview,
   navigateWebview,
 } from '../../lib/webviewRegistry';
-import { Globe, RotateCw } from 'lucide-react';
+import { Globe, RotateCw, Puzzle, LoaderCircle } from 'lucide-react';
 
 interface WebviewPaneProps {
   tab: Tab;
@@ -46,11 +46,21 @@ function DevModePlaceholder({ url, domain }: { url: string; domain: string }) {
 }
 
 export const WebviewPane: React.FC<WebviewPaneProps> = ({ tab, paneType, isActivePane }) => {
-  const { setActivePane, updateTabState, addHistoryItem, reloadTab } = useBrowserStore();
+  const { setActivePane, updateTabState, addHistoryItem, reloadTab, activeProfileId } = useBrowserStore();
   const webviewRef = useRef<HTMLElement | null>(null);
   const initialUrl = useRef(tab.url);
   const inElectron = isElectron();
   const isVesperPage = tab.url.startsWith('vesper://');
+  const [storeInstallStatus, setStoreInstallStatus] = React.useState('');
+  const [installingStoreExtension, setInstallingStoreExtension] = React.useState(false);
+  const storeExtensionId = (() => {
+    try {
+      const parsed = new URL(tab.url);
+      if (!['chromewebstore.google.com', 'chrome.google.com'].includes(parsed.hostname)) return null;
+      const match = parsed.pathname.match(/(?:^|\/)detail\/(?:[^/]+\/)?([a-p]{32})(?:\/?$)/);
+      return match?.[1] ?? null;
+    } catch { return null; }
+  })();
 
   let domain = '';
   try { domain = new URL(tab.url).hostname.replace('www.', ''); }
@@ -166,6 +176,25 @@ export const WebviewPane: React.FC<WebviewPaneProps> = ({ tab, paneType, isActiv
     >
       <div className="flex-1 relative overflow-hidden" style={{ backgroundColor: inElectron ? 'white' : '#0b0c10' }}>
         {tab.isLoading && <div className="loading-bar" />}
+        {storeExtensionId && inElectron && (
+          <div className="absolute top-4 right-5 z-30 flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ color: '#f5efff', background: 'rgba(24, 15, 36, .96)', border: '1px solid rgba(184, 139, 255, .4)', boxShadow: '0 10px 34px rgba(0,0,0,.42)' }} onClick={event => event.stopPropagation()}>
+            <div className="min-w-0"><p className="text-xs font-semibold">Install from Chrome Web Store</p><p className="text-[10px] mt-0.5" style={{ color: '#bdb0d2' }}>{storeInstallStatus || 'Vesper will check permissions before adding it.'}</p></div>
+            <button disabled={installingStoreExtension} onClick={async () => {
+              setInstallingStoreExtension(true); setStoreInstallStatus('Downloading and checking the extension…');
+              try {
+                const result = await installBrowserStoreExtension(storeExtensionId);
+                if (result.canceled) setStoreInstallStatus('Installation canceled.');
+                else {
+                  useBrowserStore.getState().tabs.forEach(openTab => { if (/^https?:/.test(openTab.url)) useBrowserStore.getState().reloadTab(openTab.id); });
+                  setStoreInstallStatus('Added to this profile. Open pages refreshed.');
+                }
+              } catch (error) { setStoreInstallStatus(error instanceof Error ? error.message : 'Could not install this extension.'); }
+              finally { setInstallingStoreExtension(false); }
+            }} className="shrink-0 flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold" style={{ background: '#8b50e5', color: 'white', opacity: installingStoreExtension ? .7 : 1 }}>
+              {installingStoreExtension ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Puzzle className="w-3.5 h-3.5" />}{installingStoreExtension ? 'Adding…' : 'Add to Vesper'}
+            </button>
+          </div>
+        )}
 
         {tab.crashed && (
           <div className="absolute inset-0 flex flex-col items-center justify-center z-20" style={{ backgroundColor: '#0b0c10' }}>
@@ -185,7 +214,8 @@ export const WebviewPane: React.FC<WebviewPaneProps> = ({ tab, paneType, isActiv
           <webview
             ref={el => { webviewRef.current = el; }}
             src={initialUrl.current}
-            partition="persist:vesper"
+            key={`${activeProfileId}:${tab.id}`}
+            partition={activeProfileId === 'default' ? 'persist:vesper' : `persist:vesper-${activeProfileId}`}
             allowpopups={true}
             className="w-full h-full"
             style={{ width: '100%', height: '100%' }}

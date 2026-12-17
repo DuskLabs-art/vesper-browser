@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
   Tab, Bookmark, BookmarkFolder, DownloadItem, BrowserSettings,
-  Workspace, PinnedApp, ShieldStats, UserProfile, HistoryItem,
+  Workspace, PinnedApp, ShieldStats, UserProfile, HistoryItem, BrowserProfile,
 } from '../types/browser';
 import {
   goBackWebview,
@@ -46,6 +46,9 @@ const DEFAULT_PINNED_APPS: PinnedApp[] = [
 ];
 
 interface BrowserStore {
+  profiles: BrowserProfile[];
+  activeProfileId: string;
+  profileSnapshots: Record<string, ProfileSnapshot>;
   tabs: Tab[];
   activeTabId: string;
   splitTabId: string | null;
@@ -133,11 +136,57 @@ interface BrowserStore {
   setFindQuery: (query: string) => void;
   toggleOfflineForced: () => void;
   ensureActiveTab: () => void;
+  createProfile: (name: string) => BrowserProfile | null;
+  switchProfile: (profileId: string) => void;
+  restoreProfile: (profileId: string) => void;
+}
+
+interface ProfileSnapshot {
+  tabs: Tab[];
+  activeTabId: string;
+  workspaces: Workspace[];
+  activeWorkspaceId: string;
+  bookmarks: Bookmark[];
+  bookmarkFolders: BookmarkFolder[];
+  recentlyClosedTabs: Tab[];
+  history: HistoryItem[];
+  downloads: DownloadItem[];
+  userProfile: UserProfile;
+}
+
+function captureProfile(state: Pick<BrowserStore, keyof ProfileSnapshot>): ProfileSnapshot {
+  return {
+    tabs: state.tabs,
+    activeTabId: state.activeTabId,
+    workspaces: state.workspaces,
+    activeWorkspaceId: state.activeWorkspaceId,
+    bookmarks: state.bookmarks,
+    bookmarkFolders: state.bookmarkFolders,
+    recentlyClosedTabs: state.recentlyClosedTabs,
+    history: state.history,
+    downloads: state.downloads,
+    userProfile: state.userProfile,
+  };
+}
+
+function emptyProfile(name: string, id: string): ProfileSnapshot {
+  const workspaceId = `${id}-personal`;
+  const initial = name.trim().slice(0, 1).toUpperCase() || 'G';
+  return {
+    tabs: [], activeTabId: '',
+    workspaces: [{ id: workspaceId, name: 'Personal', icon: 'User', color: '#a978ec' }],
+    activeWorkspaceId: workspaceId,
+    bookmarks: [], bookmarkFolders: [], recentlyClosedTabs: [], history: [], downloads: [],
+    userProfile: { name, email: '', initials: initial, synced: false, lastSynced: 'Never', isGuest: true },
+  };
 }
 
 export const useBrowserStore = create<BrowserStore>()(
   persist(
     (set, get) => ({
+      profiles: [{ id: 'default', name: 'Personal', createdAt: Date.now() }],
+      activeProfileId: 'default',
+      profileSnapshots: {},
       tabs: [],
       activeTabId: '',
       splitTabId: null,
@@ -534,10 +583,71 @@ export const useBrowserStore = create<BrowserStore>()(
           get().createTab('vesper://newtab', activeWorkspaceId);
         }
       },
+      createProfile: (name) => {
+        const normalizedName = name.trim().replace(/\s+/g, ' ').slice(0, 32);
+        if (!normalizedName) return null;
+        const profile: BrowserProfile = { id: `profile-${generateId()}`, name: normalizedName, createdAt: Date.now() };
+        set((state) => {
+          const snapshots = { ...state.profileSnapshots, [state.activeProfileId]: captureProfile(state) };
+          const blank = emptyProfile(profile.name, profile.id);
+          return {
+            profiles: [...state.profiles, profile],
+            activeProfileId: profile.id,
+            profileSnapshots: snapshots,
+            ...blank,
+            splitTabId: null,
+            activePane: 'left',
+            omnibarInput: '',
+          };
+        });
+        return profile;
+      },
+      switchProfile: (profileId) => {
+        set((state) => {
+          if (state.activeProfileId === profileId || !state.profiles.some(profile => profile.id === profileId)) return state;
+          const snapshots = { ...state.profileSnapshots, [state.activeProfileId]: captureProfile(state) };
+          const profile = state.profiles.find(candidate => candidate.id === profileId)!;
+          const target = snapshots[profileId] ?? emptyProfile(profile.name, profile.id);
+          const active = target.tabs.find(tab => tab.id === target.activeTabId);
+          return {
+            ...target,
+            activeProfileId: profileId,
+            profileSnapshots: snapshots,
+            splitTabId: null,
+            activePane: 'left',
+            omnibarInput: active && !active.url.startsWith('vesper://') ? active.url : '',
+          };
+        });
+      },
+      restoreProfile: (profileId) => {
+        const state = get();
+        if (state.profiles.some(profile => profile.id === profileId)) {
+          get().switchProfile(profileId);
+          return;
+        }
+        if (profileId === 'default') return;
+        const profile: BrowserProfile = { id: profileId, name: `Profile ${state.profiles.length + 1}`, createdAt: Date.now() };
+        set((current) => {
+          const snapshots = { ...current.profileSnapshots, [current.activeProfileId]: captureProfile(current) };
+          return {
+            profiles: [...current.profiles, profile],
+            activeProfileId: profile.id,
+            profileSnapshots: snapshots,
+            ...emptyProfile(profile.name, profile.id),
+            splitTabId: null,
+            activePane: 'left',
+            omnibarInput: '',
+          };
+        });
+      },
     }),
     {
       name: 'vesper-browser-state',
       partialize: (s) => ({
+        profiles: s.profiles,
+        activeProfileId: s.activeProfileId,
+        profileSnapshots: s.profileSnapshots,
+        downloads: s.downloads,
         tabs: s.tabs.map(t => ({ ...t, isLoading: false, crashed: false })),
         activeTabId: s.activeTabId,
         workspaces: s.workspaces,

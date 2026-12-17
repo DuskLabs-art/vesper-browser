@@ -7,6 +7,7 @@ import { DownloadsDrawer } from './components/overlays/DownloadsDrawer';
 import { SettingsModal } from './components/overlays/SettingsModal';
 import { FindInPage } from './components/overlays/FindInPage';
 import { ShortcutsModal } from './components/overlays/ShortcutsModal';
+import { ProductTour } from './components/overlays/ProductTour';
 import { OnboardingFlow } from './components/onboarding/OnboardingFlow';
 import { useBrowserStore } from './store/browserStore';
 import {
@@ -20,6 +21,7 @@ import { adjustZoom, openDevTools, resetZoom } from './lib/webviewRegistry';
 
 export const App: React.FC = () => {
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [productTourOpen, setProductTourOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(
     () => !localStorage.getItem('vesper_onboarding_done')
   );
@@ -50,6 +52,13 @@ export const App: React.FC = () => {
     if (hydrated) finish();
     return () => { unsub?.(); };
   }, [hydrated, ensureActiveTab, showOnboarding]);
+
+  useEffect(() => {
+    if (showOnboarding || !hydrated) return;
+    if (localStorage.getItem('vesper_tutorial_seen') || localStorage.getItem('vesper_tutorial_started')) return;
+    localStorage.setItem('vesper_tutorial_started', '1');
+    setProductTourOpen(true);
+  }, [showOnboarding, hydrated]);
 
   useEffect(() => {
     const reopenSetup = () => setShowOnboarding(true);
@@ -200,14 +209,14 @@ export const App: React.FC = () => {
 
   return (
     <div
-      className="w-screen h-screen overflow-hidden flex flex-row bg-[#1d1e24] select-none font-sans text-neutral-200"
+        className="vesper-shell w-screen h-screen overflow-hidden flex flex-row select-none font-sans text-neutral-200"
       style={{ fontFamily: "'Plus Jakarta Sans', -apple-system, sans-serif" }}
     >
       {/* 1. Left Rail Sidebar (stays dark aubergine / slate purple) */}
-      <Sidebar />
+      <Sidebar onStartTour={() => setProductTourOpen(true)} />
 
       {/* Main Area: Top Bar + Viewport (Gray Background) */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden relative min-w-0 bg-[#1d1e24]">
+      <div className="vesper-main flex-1 flex flex-col h-full overflow-hidden relative min-w-0">
         {/* 2. Top Window Chrome / Omnibox */}
         <WindowFrame />
 
@@ -215,7 +224,7 @@ export const App: React.FC = () => {
         <DownloadsDrawer />
 
         {/* 3. Main Central Viewport (Gray Background) */}
-        <main className="flex-1 w-full h-full relative overflow-hidden bg-[#1d1e24]">
+        <main className="vesper-viewport flex-1 w-full h-full relative overflow-hidden">
           <EngineViewport />
           <FindInPage />
         </main>
@@ -226,6 +235,11 @@ export const App: React.FC = () => {
       <ShortcutsModal
         isOpen={shortcutsModalOpen}
         onClose={() => setShortcutsModalOpen(false)}
+      />
+      <ProductTour
+        isOpen={productTourOpen}
+        onClose={() => setProductTourOpen(false)}
+        onOpenSettings={() => setSettingsModalOpen(true)}
       />
     </div>
   );

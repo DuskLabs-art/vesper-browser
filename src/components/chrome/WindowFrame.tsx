@@ -140,7 +140,7 @@ export const WindowFrame: React.FC = () => {
 
   return (
     <header
-      className="h-[52px] min-h-[52px] max-h-[52px] bg-[#18191f] border-b border-[#252630] flex items-center justify-between px-5 gap-5 relative z-30 select-none text-neutral-200"
+      className="vesper-chrome-bar h-[52px] min-h-[52px] max-h-[52px] flex items-center justify-between px-5 gap-5 relative z-30 select-none text-neutral-200"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       {/* ── Left Navigation Controls ── */}
@@ -202,7 +202,7 @@ export const WindowFrame: React.FC = () => {
       {/* ── Omnibox + downloads utility cluster ── */}
       <div className="flex flex-1 max-w-[700px] mx-auto items-center gap-2.5 min-w-0" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
       <div
-        className="flex-1 h-9 min-h-[36px] bg-[#15161c] hover:bg-[#1b1c24] border border-[#2a2d38] rounded-xl flex items-center px-3.5 gap-2 text-xs transition-all cursor-text relative"
+        className={`vesper-address-bar flex-1 h-9 min-h-[36px] bg-[#15161c] hover:bg-[#1b1c24] border border-[#2a2d38] rounded-xl flex items-center px-3.5 gap-2 text-xs transition-all cursor-text relative${editing ? ' is-editing' : ''}`}
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         onClick={() => {
           if (!editing) {

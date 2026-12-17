@@ -1,9 +1,12 @@
 {
   "name": "vesper-browser",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Vesper, a local-first desktop browser",
   "author": "Delta",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
@@ -70,6 +73,7 @@
     "@types/three": "^0.187.0",
     "cross-fetch": "^4.1.0",
     "electron-updater": "^6.8.11",
+    "extract-zip": "^2.0.1",
     "lucide-react": "^1.70.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -85,7 +89,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "concurrently": "^9.0.0",
     "cross-env": "^7.0.3",
-    "electron": "^33.0.0",
+    "electron": "^45.8.1",
     "electron-builder": "^25.0.0",
     "oxlint": "^1.90.0",
     "tailwindcss": "^4.3.5",

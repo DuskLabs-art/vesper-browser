@@ -1,16 +1,19 @@
-import React, { useEffect, useState } from 'react';
-import { X, Shield, RefreshCw, Zap, Lock, Info, Check } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { X, Shield, RefreshCw, Zap, Lock, Info, Check, UserRound, Puzzle, KeyRound, Plus, Trash2, ExternalLink } from 'lucide-react';
 import { useBrowserStore } from '../../store/browserStore';
-import { checkForUpdates, clearNativeSiteData, installDownloadedUpdate, listSitePermissions, selectDownloadPath, setSitePermission, subscribeUpdates, type SitePermission, type SitePermissionRules, type UpdateStatus } from '../../lib/electronBridge';
+import { activateBrowserProfile, checkForUpdates, chooseExtensionFolder, clearNativeSiteData, installBrowserExtension, installDownloadedUpdate, listBrowserExtensions, listSitePermissions, openBrowserExtension, removeBrowserExtension, selectDownloadPath, setSitePermission, subscribeUpdates, type BrowserExtension, type SitePermission, type SitePermissionRules, type UpdateStatus } from '../../lib/electronBridge';
 import { SignInModal } from './SignInModal';
+import { checkPasskeyAuthenticator } from '../../lib/webviewRegistry';
 
-type Tab = 'shield' | 'sync' | 'performance' | 'privacy' | 'about';
+type Tab = 'shield' | 'sync' | 'performance' | 'privacy' | 'profiles' | 'extensions' | 'about';
 
 const NAV_ITEMS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'shield',      label: 'Vesper Shield',  icon: <Shield   className="w-4 h-4" /> },
   { id: 'sync',        label: 'This device',    icon: <RefreshCw className="w-4 h-4" /> },
   { id: 'performance', label: 'Performance',    icon: <Zap      className="w-4 h-4" /> },
   { id: 'privacy',     label: 'Data & Privacy', icon: <Lock     className="w-4 h-4" /> },
+  { id: 'profiles',    label: 'Profiles',       icon: <UserRound className="w-4 h-4" /> },
+  { id: 'extensions',  label: 'Extensions',     icon: <Puzzle   className="w-4 h-4" /> },
   { id: 'about',       label: 'About Vesper',   icon: <Info     className="w-4 h-4" /> },
 ];
 
@@ -21,6 +24,8 @@ export const SettingsModal: React.FC = () => {
     userProfile,
     settings, updateSettings,
     history, clearHistory,
+    profiles, activeProfileId, createProfile, switchProfile,
+    activeTabId,
   } = useBrowserStore();
 
   const [activeTab, setActiveTab] = useState<Tab>('shield');
@@ -29,9 +34,14 @@ export const SettingsModal: React.FC = () => {
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | { state: 'idle' | 'development' }>({ state: 'idle' });
   const [sitePermissions, setSitePermissions] = useState<SitePermissionRules>({});
   const [permissionOrigin, setPermissionOrigin] = useState('');
+  const [extensionItems, setExtensionItems] = useState<BrowserExtension[]>([]);
+  const [featureStatus, setFeatureStatus] = useState('');
+  const [profileName, setProfileName] = useState('');
+  const [passkeyStatus, setPasskeyStatus] = useState('');
 
   useEffect(() => subscribeUpdates(setUpdateStatus), []);
   useEffect(() => { void listSitePermissions().then(setSitePermissions); }, [settingsModalOpen]);
+  useEffect(() => { if (settingsModalOpen && activeTab === 'extensions') void listBrowserExtensions().then(setExtensionItems); }, [settingsModalOpen, activeTab]);
 
   if (!settingsModalOpen) return null;
 
@@ -43,7 +53,7 @@ export const SettingsModal: React.FC = () => {
     >
       <SignInModal open={signInOpen} onClose={() => setSignInOpen(false)} />
       <div
-        className="modal-content flex overflow-hidden"
+        className="vesper-settings-card modal-content flex overflow-hidden"
         style={{
           width: 720, height: 500,
           backgroundColor: '#111318',
@@ -55,7 +65,7 @@ export const SettingsModal: React.FC = () => {
       >
         {/* ── Left nav ── */}
         <div
-          className="flex flex-col shrink-0"
+          className="vesper-settings-nav flex flex-col shrink-0"
           style={{ width: 190, backgroundColor: '#0e0d14', borderRight: '1px solid #1e1a2b' }}
         >
           {/* Modal title */}
@@ -263,7 +273,6 @@ export const SettingsModal: React.FC = () => {
                     <DangerButton
                       label="Clear site data"
                       onClick={async () => {
-                        if (!window.confirm('Clear website cookies, cache, and saved site data? You will be signed out of websites.')) return;
                         setSiteDataStatus('Clearing site data…');
                         try {
                           await clearNativeSiteData();
@@ -340,6 +349,41 @@ export const SettingsModal: React.FC = () => {
               </div>
             )}
 
+            {activeTab === 'profiles' && (
+              <div className="space-y-4 animate-fade-in">
+                <p className="text-[13px] leading-relaxed" style={{ color: '#9b94ab' }}>Each profile has its own cookies, sign-ins, bookmarks, history, and open tabs on this device.</p>
+                {profiles.map(profile => (
+                  <div key={profile.id} className="flex items-center justify-between gap-3 rounded-xl p-3" style={{ backgroundColor: profile.id === activeProfileId ? '#201a30' : '#13151a', border: `1px solid ${profile.id === activeProfileId ? '#7045a9' : '#252132'}` }}>
+                    <div className="min-w-0"><p className="text-sm font-medium text-white truncate">{profile.name}{profile.id === 'default' ? ' · Default' : ''}</p><p className="text-[11px] mt-1" style={{ color: '#8f899e' }}>Separate website data and sign-ins</p></div>
+                    {profile.id === activeProfileId ? <span className="text-xs" style={{ color: '#b996ff' }}>In use</span> : <button className="px-3 py-1.5 rounded-lg text-xs" style={{ backgroundColor: '#332449', color: '#e8dcff' }} onClick={async () => { setFeatureStatus('Switching profile…'); try { await activateBrowserProfile(profile.id); switchProfile(profile.id); useBrowserStore.getState().ensureActiveTab(); setFeatureStatus('Profile switched.'); } catch (error) { setFeatureStatus(error instanceof Error ? error.message : 'Could not switch profile.'); } }}>Switch</button>}
+                  </div>
+                ))}
+                <form className="flex gap-2 pt-2" onSubmit={async event => { event.preventDefault(); const created = createProfile(profileName); if (!created) return; setProfileName(''); try { await activateBrowserProfile(created.id); useBrowserStore.getState().ensureActiveTab(); setFeatureStatus(`Created ${created.name}.`); } catch (error) { setFeatureStatus(error instanceof Error ? error.message : 'Could not open profile.'); } }}>
+                  <input value={profileName} onChange={event => setProfileName(event.target.value)} placeholder="New profile name" maxLength={32} className="flex-1 h-9 px-3 rounded-lg text-xs outline-none" style={{ backgroundColor: '#13151a', color: '#f1eff5', border: '1px solid #2b2738' }} />
+                  <button className="px-3 rounded-lg text-xs flex items-center gap-1.5" style={{ backgroundColor: '#6d3bd7', color: '#fff' }}><Plus className="w-3.5 h-3.5" />Create</button>
+                </form>
+                <p className="text-xs" style={{ color: '#9b94ab' }}>{featureStatus}</p>
+              </div>
+            )}
+
+            {activeTab === 'extensions' && (
+              <div className="space-y-4 animate-fade-in">
+                <div className="rounded-xl p-3" style={{ backgroundColor: 'rgba(139,92,246,.08)', border: '1px solid rgba(139,92,246,.2)' }}>
+                  <p className="text-[13px] font-medium" style={{ color: '#e7ddff' }}>Unpacked Chromium extensions</p>
+                  <p className="text-xs mt-1 leading-relaxed" style={{ color: '#aaa2b8' }}>Choose an extracted extension folder containing manifest.json. Vesper reloads installed extensions when you reopen the app. Chrome Web Store installation and some Chrome APIs are not supported.</p>
+                </div>
+                {extensionItems.map(extension => (
+                  <div key={extension.id} className="flex items-center gap-3 rounded-xl p-3" style={{ backgroundColor: '#13151a', border: '1px solid #252132' }}>
+                    <Puzzle className="w-4 h-4 shrink-0" style={{ color: '#b996ff' }} /><div className="flex-1 min-w-0"><p className="text-sm text-white truncate">{extension.name}</p><p className="text-[11px] mt-0.5" style={{ color: '#8f899e' }}>Version {extension.version}</p></div>
+                    {extension.hasPopup && <button title="Open extension" onClick={async () => { const ok = await openBrowserExtension(extension.id); if (!ok) setFeatureStatus('This extension has no popup page.'); }} className="p-2 rounded-lg" style={{ color: '#c9a8ff' }}><ExternalLink className="w-4 h-4" /></button>}
+                    <button title="Remove extension" onClick={async () => setExtensionItems(await removeBrowserExtension(extension.id))} className="p-2 rounded-lg" style={{ color: '#e998a2' }}><Trash2 className="w-4 h-4" /></button>
+                  </div>
+                ))}
+                <button onClick={async () => { try { const folder = await chooseExtensionFolder(); if (folder) { setFeatureStatus('Loading extension…'); const result = await installBrowserExtension(folder); setExtensionItems(result.extensions); if (result.canceled) setFeatureStatus('Installation canceled.'); else { useBrowserStore.getState().tabs.forEach(tab => { if (/^https?:/.test(tab.url)) useBrowserStore.getState().reloadTab(tab.id); }); setFeatureStatus('Extension loaded for this profile. Open pages were reloaded.'); } } } catch (error) { setFeatureStatus(error instanceof Error ? error.message : 'Could not load extension.'); } }} className="px-4 py-2 rounded-lg text-sm" style={{ backgroundColor: '#6d3bd7', color: '#fff' }}>Load unpacked extension</button>
+                <p className="text-xs" style={{ color: '#9b94ab' }}>{featureStatus}</p>
+              </div>
+            )}
+
             {/* ── ABOUT ── */}
             {activeTab === 'about' && (
               <div className="space-y-5 animate-fade-in">
@@ -360,6 +404,11 @@ export const SettingsModal: React.FC = () => {
                   {[['Engine', 'Electron v33 + Chromium'], ['UI', 'React 19 + TypeScript + Vite'], ['Styling', 'Tailwind CSS v4'], ['State', 'Zustand v5']].map(([k, v]) => (
                     <StatRow key={k} label={k} value={v} color="#e5e1e4" />
                   ))}
+                </div>
+                <div className="rounded-xl p-4" style={{ backgroundColor: '#13151a', border: '1px solid #252132' }}>
+                  <div className="flex items-center gap-2 mb-1"><KeyRound className="w-4 h-4" style={{ color: '#b996ff' }} /><p className="text-[13px] font-medium" style={{ color: '#e5e1e4' }}>Passkeys</p></div>
+                  <p className="text-xs leading-relaxed" style={{ color: '#9b94ab' }}>On supported secure websites, create and use passkeys through the website’s normal sign-in flow and your device authenticator, such as Windows Hello or a security key. Vesper does not store, export, or sync passkey secrets. Availability depends on Chromium, the site, and your device.</p>
+                  <div className="mt-3 flex items-center gap-3"><button className="px-3 py-1.5 rounded-lg text-xs" style={{ backgroundColor: '#332449', color: '#e8dcff' }} onClick={async () => setPasskeyStatus((await checkPasskeyAuthenticator(activeTabId)).message)}>Check current site</button><span className="text-xs leading-relaxed" style={{ color: '#aaa2b8' }}>{passkeyStatus}</span></div>
                 </div>
                 <Row
                   label="App updates"
@@ -516,6 +565,7 @@ function Toggle({ active, onToggle }: { active: boolean; onToggle: () => void })
       }}
     >
       <span
+        className={`settings-toggle-thumb${active ? ' is-on' : ''}`}
         style={{
           position: 'absolute', top: 3,
           left: active ? 21 : 3,
@@ -546,17 +596,53 @@ function ChoiceChip({ label, active, onSelect }: { label: string; active: boolea
   );
 }
 
-function DangerButton({ label, onClick, danger }: { label: string; onClick: () => void; danger?: boolean }) {
+function DangerButton({ label, onClick, danger }: { label: string; onClick: () => void | Promise<void>; danger?: boolean }) {
+  const [progress, setProgress] = useState(0);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const progressTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const armed = useRef(false);
+  const clearHold = () => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (progressTimer.current) clearInterval(progressTimer.current);
+    holdTimer.current = null;
+    progressTimer.current = null;
+    if (!armed.current) setProgress(0);
+  };
+  const startHold = () => {
+    armed.current = false;
+    setProgress(0);
+    const began = Date.now();
+    progressTimer.current = setInterval(() => setProgress(Math.min(100, ((Date.now() - began) / 850) * 100)), 20);
+    holdTimer.current = setTimeout(() => {
+      if (progressTimer.current) clearInterval(progressTimer.current);
+      progressTimer.current = null;
+      armed.current = true;
+      setProgress(100);
+    }, 850);
+  };
+  const confirm = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (event.detail === 0 || armed.current) {
+      armed.current = false;
+      clearHold();
+      void onClick();
+    }
+  };
   return (
     <button
-      onClick={onClick}
-      className="px-4 py-1.5 rounded-md text-[13px] font-medium transition-colors"
+      onClick={confirm}
+      onPointerDown={startHold}
+      onPointerUp={clearHold}
+      onPointerCancel={clearHold}
+      onPointerLeave={clearHold}
+      title={`Hold for a moment to ${label.toLowerCase()}`}
+      className="hold-confirm-button relative overflow-hidden px-4 py-1.5 rounded-md text-[13px] font-medium transition-colors"
       style={danger
         ? { backgroundColor: 'rgba(239,68,68,0.1)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.25)' }
         : { backgroundColor: '#1e1a2e', color: '#c5c0d4', border: '1px solid #252132' }
       }
     >
-      {label}
+      <span className="hold-confirm-progress" style={{ width: `${progress}%` }} />
+      <span className="relative z-[1]">{progress > 0 && progress < 100 ? 'Keep holding…' : label}</span>
     </button>
   );
 }

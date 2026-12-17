@@ -16,6 +16,7 @@ type WebviewEl = HTMLElement & {
   setZoomFactor: (factor: number) => void;
   getZoomFactor: () => number;
   openDevTools: () => void;
+  executeJavaScript?: (code: string) => Promise<unknown>;
 };
 
 const webviews = new Map<string, WebviewEl>();
@@ -49,6 +50,19 @@ export function unregisterWebview(tabId: string) {
 
 export function getWebview(tabId: string) {
   return webviews.get(tabId);
+}
+
+export async function checkPasskeyAuthenticator(tabId: string): Promise<{ available: boolean; message: string }> {
+  const wv = webviews.get(tabId);
+  if (!wv) return { available: false, message: 'Open a secure website first, then check again.' };
+  if (!(wv.getURL?.() ?? '').startsWith('https://')) return { available: false, message: 'Passkey checks require HTTPS. Open the sign-in site, then check again.' };
+  if (!wv.executeJavaScript) return { available: false, message: 'This page cannot be checked right now.' };
+  try {
+    const available = await wv.executeJavaScript(`(async () => { if (!window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable) return false; return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); })()`);
+    return available === true
+      ? { available: true, message: 'A platform authenticator is available. Use the website’s normal passkey sign-in or setup flow.' }
+      : { available: false, message: 'No platform authenticator was reported. A security key or another passkey provider may still work.' };
+  } catch { return { available: false, message: 'The current site could not be checked.' }; }
 }
 
 export function navigateWebview(tabId: string, url: string) {

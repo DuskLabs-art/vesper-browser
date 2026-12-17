@@ -196,7 +196,7 @@ function PageShell({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="w-full h-full overflow-y-auto" style={{ backgroundColor: '#0b0c10' }}>
+    <div className="vesper-library-page w-full h-full overflow-y-auto" style={{ backgroundColor: '#0b0c10' }}>
       <div className="max-w-3xl mx-auto px-6 py-10">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
