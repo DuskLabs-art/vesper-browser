@@ -1,15 +1,36 @@
 # Vesper Browser
 
+<p align="center">
+  <img src="public/vesper-planet-purple.png" alt="Vesper purple planet logo" width="120" />
+</p>
+
+<p align="center"><strong>A calmer, more personal browser for Windows.</strong><br />Profiles, everyday browser tools, and privacy controls in one local-first app.</p>
+
+<p align="center">
+  <a href="https://github.com/DuskLabs-art/vesper-browser/releases/latest">Download Vesper for Windows</a> ·
+  <a href="https://github.com/DuskLabs-art/vesper-browser/releases/tag/v0.4.0">What's new in 0.4.0</a> ·
+  <a href="https://github.com/DuskLabs-art/vesper-browser/issues/new?template=bug_report.md">Report a problem</a>
+</p>
+
 Vesper is a local-first Electron browser for Windows with separate browser profiles, an animated first-run setup, a guided product tour, Chromium extension installs, passkey prompts, browser-data import, and privacy controls.
 
 ## Install
 
-The Windows artifacts for the current release are created locally in `release/`:
+Download the current Windows release from [GitHub Releases](https://github.com/DuskLabs-art/vesper-browser/releases/latest):
 
-- `Vesper-Setup-0.4.0.exe` — standard one-click Windows installer.
-- `Vesper 0.4.0.exe` — portable build; run it without installing.
+- `Vesper-Setup-0.4.0.exe` — standard Windows installer.
+- `Vesper.0.4.0.exe` — portable build; run it without installing.
 
 The installer is currently unsigned. Windows may show a reputation warning until the project has a code-signing certificate.
+
+## First launch
+
+1. Download the installer or portable build from the release page above.
+2. Start Vesper. The setup walks through search, browser-data import, privacy preferences, and profile creation.
+3. Open **Quick tour** in the sidebar for a walkthrough of the browser's tabs, downloads, profiles, extensions, passkeys, and privacy tools.
+4. Import bookmarks and supported recent history from a detected Chrome, Arc, Brave, or Edge profile, or select a bookmarks HTML export.
+
+Vesper does not import saved passwords. Website sign-ins are created directly with each site in Vesper. Passkeys rely on the device authenticator; Vesper does not store a separate passkey vault.
 
 ## What works today
 
@@ -88,6 +109,10 @@ release/        Generated installer and portable builds (not source controlled)
 - Obtain a Windows code-signing certificate.
 - Expand live-site integration tests for sign-in, extensions, and passkeys.
 - Add cloud sync only after its privacy and encryption design is complete.
+
+## Help improve Vesper
+
+This is an early release. If you try it, please share what worked, what felt confusing, and any reproducible problems in [GitHub Issues](https://github.com/DuskLabs-art/vesper-browser/issues). Please do not attach browser profiles, passwords, cookies, or private browsing data to bug reports. See the [launch and tester kit](docs/launch-kit.md) for the current announcement and test checklist.
 
 ## License
 
