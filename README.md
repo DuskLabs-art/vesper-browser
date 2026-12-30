@@ -19,7 +19,7 @@ Vesper is a local-first Electron browser for Windows with separate browser profi
 Download the current Windows release from [GitHub Releases](https://github.com/DuskLabs-art/vesper-browser/releases/latest):
 
 - `Vesper-Setup-<version>.exe` — standard Windows installer.
-- `Vesper <version>.exe` — portable build; run it without installing.
+- `Vesper.<version>.exe` — portable build; run it without installing.
 
 For a matching release, compare the installer against `SHA256SUMS.txt`.
 See [release verification](docs/release-security.md) for instructions.

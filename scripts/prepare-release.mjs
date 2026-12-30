@@ -11,13 +11,13 @@ if (process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME !== `v$
 
 const source = resolve(process.argv[2] || 'release');
 const output = resolve(process.argv[3] || 'release-public');
-const names = [
-  `Vesper-Setup-${version}.exe`,
-  `Vesper-Setup-${version}.exe.blockmap`,
-  `Vesper ${version}.exe`,
-  'latest.yml',
+const files = [
+  [`Vesper-Setup-${version}.exe`, `Vesper-Setup-${version}.exe`],
+  [`Vesper-Setup-${version}.exe.blockmap`, `Vesper-Setup-${version}.exe.blockmap`],
+  [`Vesper ${version}.exe`, `Vesper.${version}.exe`],
+  ['latest.yml', 'latest.yml'],
 ];
-for (const name of names) {
+for (const [name] of files) {
   const info = await stat(resolve(source, name));
   if (!info.isFile() || !info.size) throw new Error(`Missing or empty release file: ${name}`);
 }
@@ -30,10 +30,10 @@ async function sha256(file) {
   return hash.digest('hex');
 }
 const sums = [];
-for (const name of names) {
-  const target = resolve(output, basename(name));
+for (const [name, publishedName] of files) {
+  const target = resolve(output, basename(publishedName));
   await copyFile(resolve(source, name), target);
-  sums.push(`${await sha256(target)}  ${name}`);
+  sums.push(`${await sha256(target)}  ${publishedName}`);
 }
 await writeFile(resolve(output, 'SHA256SUMS.txt'), sums.join('\n') + '\n');
-console.log(`Prepared ${names.length} version-specific release files and SHA256SUMS.txt in ${output}.`);
+console.log(`Prepared ${files.length} version-specific release files and SHA256SUMS.txt in ${output}.`);
