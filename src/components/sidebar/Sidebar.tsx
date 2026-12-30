@@ -1,8 +1,20 @@
+import { TabAudioButton } from './TabAudioButton';
+import { isElectron } from '../../lib/electronBridge';
+import { SlidersHorizontal } from 'lucide-react';
+import { TabHoverPreview } from './TabHoverPreview';
 import React from 'react';
-import { Plus, ChevronDown, Settings, Download, X, Globe, VolumeX, CircleHelp } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Plus, ChevronDown, Settings, Download, X, Globe, CircleHelp, Pin, Copy, Check, Search } from 'lucide-react';
 import { useBrowserStore } from '../../store/browserStore';
 
 export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour }) => {
+  const [workspaceMenu, setWorkspaceMenu] = React.useState(false);
+  const [workspaceName, setWorkspaceName] = React.useState('');
+  const [tabMenu, setTabMenu] = React.useState<string | null>(null);
+  const [tabMenuPosition, setTabMenuPosition] = React.useState({ x: 0, y: 0 });
+  const [draggedTab, setDraggedTab] = React.useState<string | null>(null);
+  const [dropTarget, setDropTarget] = React.useState<string | null>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
   const {
     sidebarCollapsed,
     tabs,
@@ -12,16 +24,56 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
     createTab,
     setActiveTab,
     closeTab,
-    toggleMute,
     downloads,
     setDownloadsDrawerOpen,
     downloadsDrawerOpen,
+    workspaces,
+    setActiveWorkspace,
+    togglePin,
+    duplicateTab,
+    moveTab,
+    setCommandPaletteOpen,
   } = useBrowserStore();
 
-  const currentTabs = tabs.filter(t => t.workspaceId === activeWorkspaceId);
-  const activeDownloadsCount = downloads.filter(d => d.state === 'progressing').length || (downloads.length > 0 ? downloads.length : 1);
+  const currentTabs = tabs.filter(t => t.workspaceId === activeWorkspaceId)
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) ||
+      (isElectron() ? (a.groupName || '').localeCompare(b.groupName || '') : 0));
+  const activeDownloadsCount = downloads.filter(d => d.state === 'progressing').length || downloads.length;
+
+  React.useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setWorkspaceMenu(false);
+      if (!(event.target as Element).closest('[data-tab-menu]')) setTabMenu(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setWorkspaceMenu(false); setTabMenu(null); }
+    };
+    window.addEventListener('pointerdown', dismiss);
+    window.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('pointerdown', dismiss);
+      window.removeEventListener('keydown', escape);
+    };
+  }, []);
+
+  const createWorkspace = (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = workspaceName.trim().slice(0, 32);
+    if (!name) return;
+    const id = `ws-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    useBrowserStore.setState(state => ({
+      workspaces: [...state.workspaces, { id, name, icon: 'Layers', color: '#bd86ff' }],
+    }));
+    setActiveWorkspace(id);
+    setWorkspaceName('');
+    setWorkspaceMenu(false);
+  };
 
   const activateTab = (tabId: string) => {
+    if (isElectron()) {
+      setActiveTab(tabId);
+      return;
+    }
     const doc = document as Document & {
       startViewTransition?: (callback: () => void) => unknown;
     };
@@ -39,7 +91,7 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
       {/* ── TOP SECTION ── */}
       <div className="flex flex-col min-h-0 flex-1">
         {/* Header: Vesper Actual Grey Monogram + Chevron Dropdown */}
-        <div className="flex items-center justify-between px-0.5 pb-3">
+        <div ref={menuRef} data-tour="workspaces" className="relative flex items-center justify-between px-0.5 pb-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 flex items-center justify-center shrink-0">
               <img
@@ -53,13 +105,35 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
             </div>
             <span className="font-semibold text-[13px] tracking-tight text-white leading-tight truncate">Vesper</span>
           </div>
+          <div className="flex items-center">
+          <button type="button" className="p-1.5 text-neutral-400 hover:text-white rounded-lg hover:bg-white/5" title="Search tabs (Ctrl+Shift+A)" aria-label="Search tabs" onClick={() => setCommandPaletteOpen(true, true)}>
+            <Search className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             className="p-1.5 text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors cursor-pointer shrink-0"
             title="Workspace menu"
+            aria-label="Workspace menu"
+            aria-expanded={workspaceMenu}
+            onClick={() => setWorkspaceMenu(!workspaceMenu)}
           >
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
+          </div>
+          {workspaceMenu && <div className="sidebar-workspace-menu">
+            <div className="sidebar-menu-heading">Workspaces</div>
+            {workspaces.map(workspace => <button key={workspace.id} type="button" onClick={() => {
+              setActiveWorkspace(workspace.id); setWorkspaceMenu(false);
+            }}>
+              <span style={{ color: workspace.color }}>●</span>
+              <span className="flex-1 truncate">{workspace.name}</span>
+              {workspace.id === activeWorkspaceId && <Check size={14} />}
+            </button>)}
+            <form onSubmit={createWorkspace}>
+              <input aria-label="New workspace name" placeholder="New workspace" value={workspaceName} maxLength={32} onChange={event => setWorkspaceName(event.target.value)} />
+              <button type="submit" title="Create workspace"><Plus size={15} /></button>
+            </form>
+          </div>}
         </div>
 
         {/* Pinned App Grid: 2 columns, rounded tiles */}
@@ -98,6 +172,7 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
         {/* Tab List Section: Generous + New Tab Pill */}
         <button
           type="button"
+          data-tour="new-tab"
           onClick={() => createTab('vesper://newtab', activeWorkspaceId)}
           className="vesper-new-tab-action w-full min-h-[40px] py-2 px-3 rounded-lg text-neutral-200 hover:text-white hover:bg-[#2b2540] transition-all duration-150 flex items-center gap-2.5 mb-2 cursor-pointer group active:scale-[0.99]"
         >
@@ -108,8 +183,8 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
         </button>
 
         {/* Scrollable Tabs: Generous, Well-Proportioned Pills (Not Cut Off) */}
-        <div className="flex-1 overflow-y-auto space-y-1 pr-0.5" style={{ scrollbarWidth: 'none' }}>
-          {currentTabs.map((tab) => {
+        <div data-tour="tab-list" className="flex-1 overflow-y-auto space-y-1 pr-0.5" style={{ scrollbarWidth: 'none' }}>
+          {currentTabs.map((tab, index) => {
             const isActive = tab.id === activeTabId;
             const isNewTab = tab.url.startsWith('vesper://newtab');
             let displayTitle = isNewTab ? 'New Tab' : tab.title || 'Untitled';
@@ -121,17 +196,46 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
               }
             }
 
+            const showGroup = isElectron() && tab.groupName &&
+              (index === 0 || currentTabs[index - 1].groupName !== tab.groupName || currentTabs[index - 1].pinned !== tab.pinned);
             return (
+              <React.Fragment key={tab.id}>
+              {showGroup && <div className="px-3 pt-3 pb-1 text-[10px] uppercase tracking-wider text-purple-300">{tab.groupName}</div>}
               <div
-                key={tab.id}
+                data-tab-menu
+                draggable
+                onDragStart={() => { setDraggedTab(tab.id); setTabMenu(null); }}
+                onDragEnd={() => { setDraggedTab(null); setDropTarget(null); }}
+                onDragOver={event => {
+                  if (draggedTab && draggedTab !== tab.id) { event.preventDefault(); setDropTarget(tab.id); }
+                }}
+                onDragLeave={() => setDropTarget(current => current === tab.id ? null : current)}
+                onDrop={event => { event.preventDefault(); if (draggedTab) moveTab(draggedTab, tab.id); setDraggedTab(null); setDropTarget(null); }}
+                onContextMenu={event => {
+                  event.preventDefault();
+                  setTabMenuPosition({ x: Math.min(event.clientX, window.innerWidth - 170), y: Math.min(event.clientY, window.innerHeight - 120) });
+                  setTabMenu(tabMenu === tab.id ? null : tab.id);
+                }}
+                role="button"
+                tabIndex={0}
+                aria-label={`${displayTitle}${isActive ? ', active tab' : ''}`}
                 onClick={() => activateTab(tab.id)}
-                className={`vesper-tab-row group min-h-[38px] py-1.5 px-3 rounded-lg flex items-center gap-2.5 cursor-pointer transition-all duration-150 border ${
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    activateTab(tab.id);
+                  }
+                }}
+                className={`vesper-tab-row group relative min-h-[38px] py-1.5 px-3 rounded-lg flex items-center gap-2.5 cursor-pointer transition-all duration-150 border ${draggedTab === tab.id ? 'is-dragging' : ''} ${dropTarget === tab.id ? 'is-drop-target' : ''} ${
                   isActive
                     ? 'is-active bg-[#33294a] text-white font-medium border-[#57466f] shadow-sm'
                     : 'text-neutral-300 hover:text-white hover:bg-[#2b2540] border-transparent font-normal'
                 }`}
               >
+                {isElectron() && <TabHoverPreview tab={tab} />}
                 {/* Favicon or Globe */}
+                {tab.pinned && <Pin className="w-3 h-3 shrink-0 text-purple-300" />}
                 {tab.favicon && !isNewTab ? (
                   <img
                     src={tab.favicon}
@@ -152,19 +256,7 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
 
                 {/* Right controls: Mute, Close, Active indicator */}
                 <div className="flex items-center gap-1 shrink-0 ml-auto">
-                  {tab.isMuted && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleMute(tab.id);
-                      }}
-                      className="text-amber-400 hover:text-amber-300 p-0.5"
-                      title="Unmute tab"
-                    >
-                      <VolumeX className="w-3 h-3" />
-                    </button>
-                  )}
+                  <TabAudioButton tab={tab} />
 
                   {/* Close Tab Button */}
                   <button
@@ -184,7 +276,16 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
                     <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.9)] shrink-0" />
                   )}
                 </div>
+                {tabMenu === tab.id && createPortal(<div data-tab-menu data-reduce-motion={useBrowserStore.getState().settings.reduceMotion} className={`sidebar-tab-menu ${isElectron() ? 'desktop-tab-menu' : ''}`} style={{ left: tabMenuPosition.x, top: tabMenuPosition.y }} onClick={event => event.stopPropagation()}>
+                  {isElectron() && <button type="button" onClick={() => {
+                    window.dispatchEvent(new CustomEvent('vesper:tools', { detail: tab.id })); setTabMenu(null);
+                  }}><SlidersHorizontal size={14} />Organize tab</button>}
+                  <button type="button" onClick={() => { togglePin(tab.id); setTabMenu(null); }}><Pin size={14} />{tab.pinned ? 'Unpin tab' : 'Pin tab'}</button>
+                  <button type="button" onClick={() => { duplicateTab(tab.id); setTabMenu(null); }}><Copy size={14} />Duplicate tab</button>
+                  <button type="button" onClick={() => { closeTab(tab.id); setTabMenu(null); }}><X size={14} />Close tab</button>
+                </div>, document.body)}
               </div>
+              </React.Fragment>
             );
           })}
         </div>
@@ -192,6 +293,10 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
 
       {/* ── BOTTOM SECTION: Generous, Premium Pills ── */}
       <div className="pt-3 border-t border-[#312944] space-y-1.5 flex-shrink-0">
+        {isElectron() && <button type="button" onClick={() => window.dispatchEvent(new Event('vesper:tools'))}
+          className="vesper-utility-action w-full min-h-[40px] hover:bg-[#2b2540] px-3.5 py-2 rounded-lg flex items-center gap-2.5 text-neutral-400 hover:text-white">
+          <SlidersHorizontal size={16} /><span className="text-[13px]">Browser tools</span>
+        </button>}
         <button
           type="button"
           onClick={onStartTour}
@@ -204,22 +309,24 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
         {/* Downloads Trigger Pill */}
         <button
           type="button"
+          data-tour="downloads"
           onClick={() => setDownloadsDrawerOpen(!downloadsDrawerOpen)}
-          className="vesper-utility-action w-full min-h-[42px] bg-[#2b2540] hover:bg-[#342e4d] px-3.5 py-2 rounded-lg flex items-center justify-between text-sm cursor-pointer transition-all border border-white/5 group shadow-sm active:scale-[0.99]"
+          className="vesper-utility-action sidebar-downloads-button w-full min-h-[42px] px-3.5 py-2 rounded-lg flex items-center justify-between text-sm cursor-pointer transition-all group active:scale-[0.99]"
           title="Downloads (Ctrl+J)"
         >
           <div className="flex items-center gap-2.5 text-neutral-200 group-hover:text-white">
             <Download className="w-4 h-4 text-neutral-400 group-hover:text-purple-300 transition-colors" />
             <span className="font-medium text-[13px]">Downloads</span>
           </div>
-          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-neutral-200 font-mono">
+          {activeDownloadsCount > 0 && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-neutral-200 font-mono">
             {activeDownloadsCount}
-          </span>
+          </span>}
         </button>
 
         {/* Settings Shortcut Pill */}
         <button
           type="button"
+          data-tour="settings"
           onClick={() => setSettingsModalOpen(true)}
           className="vesper-utility-action w-full min-h-[40px] hover:bg-[#2b2540] px-3.5 py-2 rounded-lg flex items-center gap-2.5 text-sm text-neutral-400 hover:text-white transition-all cursor-pointer group active:scale-[0.99]"
           title="Settings (Ctrl+,)"

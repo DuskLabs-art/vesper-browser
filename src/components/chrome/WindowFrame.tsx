@@ -8,9 +8,11 @@ import {
   Download,
   Minus,
   Square,
+  PictureInPicture2,
 } from 'lucide-react';
 import { useBrowserStore } from '../../store/browserStore';
 import { minimizeWindow, toggleMaximizeWindow, closeWindow } from '../../lib/electronBridge';
+import { togglePictureInPicture } from '../../lib/webviewRegistry';
 
 export const WindowFrame: React.FC = () => {
   const {
@@ -36,6 +38,12 @@ export const WindowFrame: React.FC = () => {
   } = useBrowserStore();
 
   const [editing, setEditing] = useState(false);
+  const [mediaMessage, setMediaMessage] = useState('');
+  useEffect(() => {
+    if (!mediaMessage) return;
+    const timer = window.setTimeout(() => setMediaMessage(''), 3500);
+    return () => window.clearTimeout(timer);
+  }, [mediaMessage]);
   const [localInput, setLocalInput] = useState('');
   const [suggestionIndex, setSuggestionIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -50,7 +58,7 @@ export const WindowFrame: React.FC = () => {
   }, [omnibarInput, editing]);
 
   useEffect(() => {
-    if (isOmnibarFocused && inputRef.current) {
+    if (isOmnibarFocused) {
       setEditing(true);
       const initial = activeTab?.url?.startsWith('vesper://') ? '' : (activeTab?.url ?? '');
       setLocalInput(initial);
@@ -140,7 +148,8 @@ export const WindowFrame: React.FC = () => {
 
   return (
     <header
-      className="vesper-chrome-bar h-[52px] min-h-[52px] max-h-[52px] flex items-center justify-between px-5 gap-5 relative z-30 select-none text-neutral-200"
+      data-tauri-drag-region
+      className="vesper-chrome-bar h-[42px] min-h-[42px] max-h-[42px] flex items-center justify-between px-4 gap-4 relative z-30 select-none text-neutral-200"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       {/* ── Left Navigation Controls ── */}
@@ -200,9 +209,10 @@ export const WindowFrame: React.FC = () => {
       </div>
 
       {/* ── Omnibox + downloads utility cluster ── */}
-      <div className="flex flex-1 max-w-[700px] mx-auto items-center gap-2.5 min-w-0" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+      <div className="vesper-address-cluster flex flex-1 max-w-[700px] mx-auto items-center gap-2.5 min-w-0" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
       <div
-        className={`vesper-address-bar flex-1 h-9 min-h-[36px] bg-[#15161c] hover:bg-[#1b1c24] border border-[#2a2d38] rounded-xl flex items-center px-3.5 gap-2 text-xs transition-all cursor-text relative${editing ? ' is-editing' : ''}`}
+        data-tour="address"
+        className={`vesper-address-bar flex-1 min-w-0 h-9 min-h-[36px] bg-[#15161c] hover:bg-[#1b1c24] border border-[#2a2d38] rounded-xl flex items-center px-3.5 gap-2 text-xs transition-all cursor-text relative${editing ? ' is-editing' : ''}`}
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         onClick={() => {
           if (!editing) {
@@ -212,7 +222,7 @@ export const WindowFrame: React.FC = () => {
         }}
       >
         {editing ? (
-          <form onSubmit={submit} className="w-full flex items-center gap-2">
+          <form onSubmit={submit} className="w-full min-w-0 flex items-center gap-2">
             <span className="text-[11px] select-none text-neutral-400">
               {isSecure ? '🔒' : '🌐'}
             </span>
@@ -224,7 +234,8 @@ export const WindowFrame: React.FC = () => {
               onBlur={onBlur}
               onKeyDown={onKeyDown}
               placeholder="Search or enter web address..."
-              className="w-full bg-transparent text-neutral-100 placeholder-neutral-500 text-xs font-mono focus:outline-none border-none p-0"
+              aria-label="Search or enter web address"
+              className="w-full min-w-0 bg-transparent text-neutral-100 placeholder-neutral-500 text-xs font-mono focus:outline-none border-none p-0"
               spellCheck={false}
               autoComplete="off"
             />
@@ -235,7 +246,7 @@ export const WindowFrame: React.FC = () => {
             <span className="text-[11px] select-none text-neutral-300 shrink-0">
               {isSecure ? '🔒' : '🌐'}
             </span>
-            <span className="text-purple-200 font-mono text-[12px] truncate flex-1 min-w-0">
+            <span className="vesper-address-text text-purple-200 font-mono text-[12px] truncate flex-1 min-w-0" title={rawUrl}>
               {rawUrl}
             </span>
 
@@ -270,8 +281,17 @@ export const WindowFrame: React.FC = () => {
         )}
       </div>
 
+      {currentTabId && !rawUrl.startsWith('vesper://') && <button
+        type="button"
+        onClick={() => void togglePictureInPicture(currentTabId).then(setMediaMessage)}
+        title="Picture-in-picture"
+        aria-label="Toggle picture-in-picture"
+        className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl text-neutral-400 hover:text-white"
+      ><PictureInPicture2 className="w-4 h-4" /></button>}
+      {mediaMessage && <div role="status" className="absolute top-full right-4 mt-2 rounded-lg bg-[#24222e] border border-white/15 px-3 py-2 text-xs shadow-xl">{mediaMessage}</div>}
       <button
         type="button"
+        data-downloads-target
         onClick={() => setDownloadsDrawerOpen(!downloadsDrawerOpen)}
         className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl text-neutral-400 hover:text-white hover:bg-[#252730] border border-transparent hover:border-[#343743] transition-colors cursor-pointer"
         title="Downloads (Ctrl+J)"
@@ -286,7 +306,7 @@ export const WindowFrame: React.FC = () => {
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
         {/* Window Controls: Minimize, Maximize, Close */}
-        <div className="flex h-[52px] items-center">
+        <div className="flex h-[42px] items-center">
           {/* Minimize (—) */}
           <button
             type="button"
@@ -304,7 +324,7 @@ export const WindowFrame: React.FC = () => {
             className="h-[52px] w-12 text-neutral-400 hover:text-white flex items-center justify-center hover:bg-[#252730] transition-colors cursor-pointer"
             title="Maximize"
           >
-            <Square className="w-3.5 h-3.5" />
+            <Square className="w-[14px] h-[14px] shrink-0" strokeWidth={2} />
           </button>
 
           {/* Close (✕) */}

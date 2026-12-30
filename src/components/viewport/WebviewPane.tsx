@@ -9,13 +9,17 @@ import {
   registerWebview,
   unregisterWebview,
   navigateWebview,
+  setTabVolume,
 } from '../../lib/webviewRegistry';
 import { Globe, RotateCw, Puzzle, LoaderCircle } from 'lucide-react';
+import { isRustShell } from '../../lib/rustShell';
+import { RustWebviewPane } from './RustWebviewPane';
 
 interface WebviewPaneProps {
   tab: Tab;
   paneType: 'left' | 'right';
   isActivePane: boolean;
+  hidden?: boolean;
 }
 
 function VesperPage({ url, tabId }: { url: string; tabId: string }) {
@@ -45,7 +49,7 @@ function DevModePlaceholder({ url, domain }: { url: string; domain: string }) {
   );
 }
 
-export const WebviewPane: React.FC<WebviewPaneProps> = ({ tab, paneType, isActivePane }) => {
+export const WebviewPane: React.FC<WebviewPaneProps> = ({ tab, paneType, isActivePane, hidden = false }) => {
   const { setActivePane, updateTabState, addHistoryItem, reloadTab, activeProfileId } = useBrowserStore();
   const webviewRef = useRef<HTMLElement | null>(null);
   const initialUrl = useRef(tab.url);
@@ -67,7 +71,7 @@ export const WebviewPane: React.FC<WebviewPaneProps> = ({ tab, paneType, isActiv
   catch { domain = tab.url; }
 
   useEffect(() => {
-    if (inElectron || isVesperPage || !tab.isLoading) return;
+    if (inElectron || isRustShell() || isVesperPage || !tab.isLoading) return;
     const t = setTimeout(() => updateTabState(tab.id, { isLoading: false }), 300);
     return () => clearTimeout(t);
   }, [tab.id, tab.url, tab.isLoading, inElectron, isVesperPage, updateTabState]);
@@ -79,10 +83,27 @@ export const WebviewPane: React.FC<WebviewPaneProps> = ({ tab, paneType, isActiv
       removeEventListener: typeof HTMLElement.prototype.removeEventListener;
       canGoBack: () => boolean;
       canGoForward: () => boolean;
+      getURL: () => string;
+      getTitle: () => string;
     }) | null;
     if (!wv) return;
 
-    registerWebview(tab.id, wv as never);
+    registerWebview(tab.id, wv as never, activeProfileId);
+    const applyVolume = () => {
+      const volume = useBrowserStore.getState().tabs.find(t => t.id === tab.id)?.volume;
+      if (volume !== undefined && volume < 100) void setTabVolume(tab.id, volume);
+    };
+    wv.addEventListener('dom-ready', applyVolume);
+    let lastAudible = false;
+    const audioTimer = window.setInterval(() => {
+      try {
+        const audible = (wv as typeof wv & { isCurrentlyAudible?: () => boolean }).isCurrentlyAudible?.() ?? false;
+        if (audible !== lastAudible) {
+          lastAudible = audible;
+          updateTabState(tab.id, { isAudible: audible });
+        }
+      } catch { /* The webview may still be starting. */ }
+    }, 750);
 
     const onStart = () => updateTabState(tab.id, { isLoading: true, crashed: false });
     const onStop = () => updateTabState(tab.id, {
@@ -105,12 +126,16 @@ export const WebviewPane: React.FC<WebviewPaneProps> = ({ tab, paneType, isActiv
       if (f) updateTabState(tab.id, { favicon: f });
     };
     const onNav = (e: Event) => {
-      const url = (e as Event & { url?: string }).url;
+      const url = (e as Event & { url?: string }).url ?? wv.getURL?.();
       updateTabState(tab.id, {
         url: url ?? tab.url,
         canGoBack: wv.canGoBack?.() ?? false,
         canGoForward: wv.canGoForward?.() ?? false,
       });
+      if (url && /^https?:\/\//i.test(url)) {
+        const current = useBrowserStore.getState().tabs.find(candidate => candidate.id === tab.id);
+        addHistoryItem({ url, title: wv.getTitle?.() || url, favicon: current?.favicon ?? '', visitedAt: Date.now() });
+      }
     };
     const onCrash = () => updateTabState(tab.id, { crashed: true, isLoading: false });
     const onFail = (e: Event) => {
@@ -135,6 +160,8 @@ export const WebviewPane: React.FC<WebviewPaneProps> = ({ tab, paneType, isActiv
 
     return () => {
       unregisterWebview(tab.id);
+      wv.removeEventListener('dom-ready', applyVolume);
+      window.clearInterval(audioTimer);
       wv.removeEventListener('did-start-loading', onStart);
       wv.removeEventListener('did-stop-loading', onStop);
       wv.removeEventListener('page-title-updated', onTitle);
@@ -145,7 +172,7 @@ export const WebviewPane: React.FC<WebviewPaneProps> = ({ tab, paneType, isActiv
       wv.removeEventListener('did-fail-load', onFail);
       wv.removeEventListener('found-in-page', onFound);
     };
-  }, [tab.id, inElectron, isVesperPage, updateTabState, addHistoryItem]);
+  }, [tab.id, inElectron, isVesperPage, updateTabState, addHistoryItem, activeProfileId]);
 
   useEffect(() => {
     if (!inElectron || isVesperPage) return;
@@ -164,6 +191,8 @@ export const WebviewPane: React.FC<WebviewPaneProps> = ({ tab, paneType, isActiv
       </div>
     );
   }
+
+  if (isRustShell()) return <RustWebviewPane tab={tab} visible={!hidden} />;
 
   return (
     <div

@@ -13,7 +13,7 @@ export const UtilityRail: React.FC = () => {
   } = useBrowserStore();
 
   const activeDownloads = downloads.filter((d) => d.state === 'progressing');
-  const totalBlocked = shieldStats.trackersBlocked + shieldStats.adsBlocked;
+  const totalBlocked = shieldStats.blockedRequests;
 
   return (
     <div className="p-2 border-t border-[#27272a] bg-[#131316] space-y-1">

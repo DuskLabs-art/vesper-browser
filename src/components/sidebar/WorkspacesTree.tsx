@@ -1,6 +1,7 @@
+import { TabAudioButton } from './TabAudioButton';
 import React, { useState, useEffect } from 'react';
 import {
-  Plus, X, VolumeX, Globe, Pin, Copy, Columns, Trash2, FolderPlus,
+  Plus, X, Globe, Pin, Copy, Columns, Trash2, FolderPlus,
   Terminal, Layers, Compass,
 } from 'lucide-react';
 import { useBrowserStore } from '../../store/browserStore';
@@ -25,7 +26,6 @@ export const WorkspacesTree: React.FC = () => {
     createTab,
     closeTab,
     duplicateTab,
-    toggleMute,
     togglePin,
     toggleSplitView,
   } = useBrowserStore();
@@ -170,11 +170,7 @@ export const WorkspacesTree: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-1 shrink-0 ml-1">
-                {tab.isMuted && (
-                  <button onClick={e => { e.stopPropagation(); toggleMute(tab.id); }} title="Unmute" className="text-amber-400 p-0.5">
-                    <VolumeX className="w-3 h-3" />
-                  </button>
-                )}
+                <TabAudioButton tab={tab} />
                 <button
                   onClick={e => { e.stopPropagation(); togglePin(tab.id); }}
                   title={tab.pinned ? 'Unpin' : 'Pin'}

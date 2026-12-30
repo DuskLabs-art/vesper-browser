@@ -5,10 +5,15 @@ export interface Tab {
   favicon?: string;
   isLoading: boolean;
   isMuted: boolean;
+  isAudible?: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
   crashed?: boolean;
   pinned?: boolean;
+  deferred?: boolean;
+  groupName?: string;
+  sleeping?: boolean;
+  volume?: number;
   workspaceId: string;
   lastAccessed: number;
 }
@@ -35,7 +40,7 @@ export interface DownloadItem {
   url: string;
   totalBytes: number;
   receivedBytes: number;
-  state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
+  state: 'progressing' | 'paused' | 'completed' | 'cancelled' | 'interrupted';
   savePath: string;
   startTime: number;
   completedAt?: number;
@@ -43,12 +48,31 @@ export interface DownloadItem {
 }
 
 export interface BrowserSettings {
+  autoSleepMinutes?: number;
   defaultSearchEngine: 'google' | 'duckduckgo' | 'brave';
   restoreTabsOnStartup: boolean;
   trackerBlocking: 'standard' | 'strict';
   downloadPath: string;
   sidebarCollapsed: boolean;
-  theme: 'obsidian-violet' | 'vesper-coral';
+  theme: 'obsidian-violet' | 'vesper-coral' | 'vesper-ocean';
+  showQuickLinks: boolean;
+  showRecentlyVisited: boolean;
+  reduceMotion: boolean;
+  sidebarTexture: boolean;
+  sidebarMaterial: 'vesper-plum' | 'original-slate' | 'clear-glass' | 'soft-gradient' | 'solid-color';
+  sidebarColor: string;
+  windowColor: string;
+  adaptiveWindow: boolean;
+  colorHarmony: number;
+  sidebarLayout: 'classic' | 'compact' | 'cards';
+  accentColor: string;
+  sidebarOpacity: number;
+  grainStrength: number;
+  cornerRadius: number;
+  uiDensity: 'comfortable' | 'compact';
+  showNewTabLogo: boolean;
+  showNewTabTagline: boolean;
+  showPrivacyStatus: boolean;
 }
 
 export interface Workspace {
@@ -74,11 +98,7 @@ export interface PinnedApp {
 }
 
 export interface ShieldStats {
-  trackersBlocked: number;
-  adsBlocked: number;
-  httpsUpgrades: number;
-  fingerprintingDefended: number;
-  memorySavedMb: number;
+  blockedRequests: number;
   shieldLevel: 'Strict' | 'Balanced' | 'Permissive';
   enabled: boolean;
 }

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Vesper",
-  "version": "0.1.0",
-  "identifier": "com.vesper.browser",
+  "productName": "Vesper Rust Preview",
+  "version": "0.5.7",
+  "identifier": "com.vesper.browser.rustpreview",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Vesper Browser",
+        "title": "Vesper Rust Preview",
         "label": "main",
         "width": 1360,
         "height": 860,

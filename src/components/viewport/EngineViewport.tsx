@@ -2,8 +2,9 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { useBrowserStore } from '../../store/browserStore';
 import { WebviewPane } from './WebviewPane';
 import { X } from 'lucide-react';
+import { NativeViewportSuspended } from '../../lib/rustShell';
 
-export const EngineViewport: React.FC = () => {
+export const EngineViewport: React.FC<{ suspended?: boolean }> = ({ suspended = false }) => {
   const {
     tabs,
     activeTabId,
@@ -20,7 +21,6 @@ export const EngineViewport: React.FC = () => {
 
   const leftTab = tabs.find((t) => t.id === activeTabId);
   const rightTab = splitTabId ? tabs.find((t) => t.id === splitTabId) : null;
-  const hiddenTabs = tabs.filter((t) => t.id !== activeTabId && t.id !== splitTabId);
 
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
@@ -52,26 +52,16 @@ export const EngineViewport: React.FC = () => {
   }
 
   return (
-    <div
+    <NativeViewportSuspended.Provider value={suspended || isDragging}><div
       ref={containerRef}
       className={`w-full h-full flex relative overflow-hidden ${isDragging ? 'cursor-col-resize select-none' : ''}`}
       style={{ backgroundColor: '#1c1d22' }}
     >
-      <div
-        key={`${leftTab.id}:${leftTab.url.startsWith('vesper://') ? 'i' : 'w'}`}
-        style={{ width: rightTab ? `${splitRatio * 100}%` : '100%', height: '100%', flexShrink: 0 }}
-        className="relative overflow-hidden"
-        onClick={() => setActivePane('left')}
-      >
-        <WebviewPane tab={leftTab} paneType="left" isActivePane={activePane === 'left' || !rightTab} />
-      </div>
-
       {rightTab && (
-        <>
           <div
             onMouseDown={(e) => { e.preventDefault(); setIsDragging(true); }}
-            className="w-2.5 h-full relative z-20 flex items-center justify-center cursor-col-resize group"
-            style={{ backgroundColor: '#131316', borderLeft: '1px solid #27272a', borderRight: '1px solid #27272a' }}
+            className="w-2.5 h-full absolute z-20 flex items-center justify-center cursor-col-resize group"
+            style={{ left: `calc(${splitRatio * 100}% - 5px)`, backgroundColor: '#131316', borderLeft: '1px solid #27272a', borderRight: '1px solid #27272a' }}
           >
             <div className="w-1 h-8 rounded-full bg-zinc-600 group-hover:bg-purple-400" />
             <button
@@ -82,35 +72,31 @@ export const EngineViewport: React.FC = () => {
               <X className="w-2.5 h-2.5" />
             </button>
           </div>
-          <div
-            key={`${rightTab.id}:${rightTab.url.startsWith('vesper://') ? 'i' : 'w'}`}
-            style={{ width: `${(1 - splitRatio) * 100}%`, height: '100%', flexShrink: 0 }}
-            className="relative overflow-hidden"
-            onClick={() => setActivePane('right')}
-          >
-            <WebviewPane tab={rightTab} paneType="right" isActivePane={activePane === 'right'} />
-          </div>
-        </>
       )}
 
-      {hiddenTabs.map((tab) => (
+      {/* Keep each tab under the same parent and key when its visibility changes. */}
+      {tabs.filter(tab => !tab.deferred || tab.id === activeTabId || tab.id === splitTabId).map((tab) => {
+        const isLeft = tab.id === activeTabId;
+        const isRight = !!rightTab && tab.id === rightTab.id;
+        const hidden = !isLeft && !isRight;
+        return (
         <div
           key={`${tab.id}:${tab.url.startsWith('vesper://') ? 'i' : 'w'}`}
           className="overflow-hidden"
           style={{
             position: 'absolute',
-            left: 0,
+            left: isRight ? `calc(${splitRatio * 100}% + 5px)` : 0,
             top: 0,
-            width: '100%',
+            width: rightTab && isLeft ? `calc(${splitRatio * 100}% - 5px)` : isRight ? `calc(${(1 - splitRatio) * 100}% - 5px)` : '100%',
             height: '100%',
-            visibility: 'hidden',
-            pointerEvents: 'none',
-            zIndex: 0,
+            visibility: hidden ? 'hidden' : 'visible',
+            pointerEvents: hidden ? 'none' : undefined,
           }}
+          onClick={() => { if (!hidden) setActivePane(isRight ? 'right' : 'left'); }}
         >
-          <WebviewPane tab={tab} paneType="left" isActivePane={false} />
+          <WebviewPane tab={tab} paneType={isRight ? 'right' : 'left'} isActivePane={!hidden && (isRight ? activePane === 'right' : !rightTab || activePane === 'left')} hidden={hidden} />
         </div>
-      ))}
-    </div>
+      );})}
+    </div></NativeViewportSuspended.Provider>
   );
 };

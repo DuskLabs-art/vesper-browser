@@ -7,30 +7,80 @@ import {
   session,
   Menu,
   clipboard,
+  safeStorage,
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { ElectronBlocker } from '@ghostery/adblocker-electron';
 import fetch from 'cross-fetch';
-import extractZip from 'extract-zip';
+import { extractExtensionArchive } from './safeArchive';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
+import { spawn } from 'child_process';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scryptSync } from 'crypto';
 import { clearSessionSiteData } from './siteData';
 import type { DownloadItem, WebContents } from 'electron';
 
+// The Windows installer requests setup on the next launch without removing
+// the user's existing browser profile.
+let setupAfterInstall = false;
+let freshInstallId = '';
+if (process.platform === 'win32') {
+  const marker = path.join(app.getPath('appData'), 'Vesper Setup', 'open-on-launch');
+  try {
+    if (fs.existsSync(marker)) {
+      fs.unlinkSync(marker);
+      setupAfterInstall = true;
+    }
+    const freshMarker = path.join(app.getPath('appData'), 'Vesper Setup', 'fresh-install');
+    if (fs.existsSync(freshMarker)) {
+      fs.unlinkSync(freshMarker);
+      freshInstallId = randomUUID();
+    }
+  } catch {
+    // A missing or inaccessible marker must not prevent startup.
+  }
+}
+
+// Keep the macOS edition in its own local profile. The first launch starts
+// setup, while later launches retain the choices made during setup.
+if (process.platform === 'darwin') {
+  const macProfilePath = path.join(app.getPath('appData'), 'Vesper macOS');
+  fs.mkdirSync(macProfilePath, { recursive: true });
+  app.setPath('userData', macProfilePath);
+}
+
 let mainWindow: BrowserWindow | null = null;
+let browserShortcutBindings = new Set<string>();
+ipcMain.on('browser:shortcut-bindings', (event, bindings: unknown) => {
+  if (event.sender !== mainWindow?.webContents || !Array.isArray(bindings)) return;
+  browserShortcutBindings = new Set(bindings.filter((value): value is string =>
+    typeof value === 'string' && value.length <= 60).slice(0, 100));
+});
 const downloadItems = new Map<string, DownloadItem>();
 let downloadPath = '';
 let shieldEnabled = true;
-let shieldLevel: 'Strict' | 'Balanced' | 'Permissive' = 'Balanced';
+let shieldLevel: 'Strict' | 'Balanced' | 'Permissive' = 'Strict';
 let updatesInitialized = false;
-let blocker: ElectronBlocker | null = null;
-type PermissionName = 'notifications' | 'geolocation' | 'media' | 'clipboard-sanitized-write';
+let strictBlocker: ElectronBlocker | null = null;
+let balancedBlocker: ElectronBlocker | null = null;
+let blockerLoadState: 'loading' | 'ready' | 'unavailable' = 'loading';
+let blockerLoadMessage = '';
+const activeBlockers = new WeakMap<Electron.Session, ElectronBlocker | null>();
+let blockedRequestBatch = 0;
+let blockedRequestTimer: NodeJS.Timeout | null = null;
+type PermissionName = 'notifications' | 'geolocation' | 'camera' | 'microphone' | 'clipboard-sanitized-write';
 type PermissionRules = Record<string, PermissionName[]>;
 let permissionRules: PermissionRules = {};
 let browserProfileId = 'default';
+let passwordManagerEnabled = true;
+let pendingExternalUrls: string[] = [];
+const pendingGoogleSignInPrompts = new Set<number>();
+type PasswordRecord = { id: string; origin: string; username: string; password: string; createdAt: number; lastUsedAt: number };
+type PasswordVault = Record<string, PasswordRecord[]>;
 const wiredSessions = new WeakSet<Electron.Session>();
-const CONTROLLED_PERMISSIONS = new Set<PermissionName>(['notifications', 'geolocation', 'media', 'clipboard-sanitized-write']);
+const CONTROLLED_PERMISSIONS = new Set<PermissionName>(['notifications', 'geolocation', 'camera', 'microphone', 'clipboard-sanitized-write']);
+const pendingPermissionRequests = new Map<string, { respond: (allow: boolean, remember: boolean) => void; timer: NodeJS.Timeout }>();
 
 function chromeUserAgent(): string {
   const chrome = process.versions.chrome || '131.0.0.0';
@@ -50,9 +100,142 @@ function isNavigableUrl(value: string): boolean {
   } catch { return false; }
 }
 
+function queueExternalUrl(value: unknown) {
+  if (typeof value !== 'string' || !isNavigableUrl(value)) return;
+  pendingExternalUrls.push(value);
+  if (pendingExternalUrls.length > 10) pendingExternalUrls.shift();
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.isLoadingMainFrame() === false) {
+    const url = pendingExternalUrls.shift();
+    if (url) mainWindow.webContents.send('browser:new-tab', url);
+  }
+}
+
+async function registerAsDefaultBrowser() {
+  if (process.platform === 'win32') {
+    await shell.openExternal('ms-settings:defaultapps?registeredAppUser=Vesper');
+    return { registered: false, settingsOpened: true };
+  }
+  const httpRegistered = app.setAsDefaultProtocolClient('http');
+  const httpsRegistered = app.setAsDefaultProtocolClient('https');
+  const registered = httpRegistered && httpsRegistered;
+  return { registered, settingsOpened: false };
+}
+
+function isRobloxAppLink(value: string): boolean {
+  if (value.length > 8192 || /[\u0000-\u001f\u007f]/.test(value)) return false;
+  const separator = value.indexOf(':');
+  if (separator < 1) return false;
+  const scheme = value.slice(0, separator + 1).toLowerCase();
+  return scheme === 'roblox:' || scheme === 'roblox-player:';
+}
+
+function openRobloxAppLink(value: string) {
+  if (!isRobloxAppLink(value)) return;
+  void shell.openExternal(value).catch(() => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    void dialog.showMessageBox(mainWindow, {
+      type: 'info',
+      title: 'Roblox could not be opened',
+      message: 'Vesper sent the link to Windows, but Windows could not open the Roblox app. Install or repair Roblox, then try the server link again.',
+      buttons: ['OK'],
+      defaultId: 0,
+    });
+  });
+}
+
+function downloadDestination(directory: string, suggestedName: string): string {
+  const safeName = path.basename(suggestedName).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim() || 'download';
+  const extension = path.extname(safeName);
+  const stem = extension ? safeName.slice(0, -extension.length) : safeName;
+  let destination = path.join(directory, safeName);
+  let suffix = 1;
+  while (fs.existsSync(destination)) {
+    destination = path.join(directory, `${stem} (${suffix++})${extension}`);
+  }
+  return destination;
+}
+
+function isGoogleSignInUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname === 'accounts.google.com';
+  } catch { return false; }
+}
+
+function chromeCandidates(): string[] {
+  if (process.platform === 'win32') {
+    return [
+      process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      process.env['PROGRAMFILES(X86)'] && path.join(process.env['PROGRAMFILES(X86)'], 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    ].filter((value): value is string => Boolean(value));
+  }
+  if (process.platform === 'darwin') {
+    return ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', path.join(app.getPath('home'), 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome')];
+  }
+  return ['google-chrome', 'google-chrome-stable', 'chromium'];
+}
+
+async function openChrome(url: string): Promise<void> {
+  const executable = chromeCandidates().find(candidate => candidate.includes(path.sep) ? fs.existsSync(candidate) : true);
+  if (!executable) throw new Error('Google Chrome is not installed.');
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(executable, [url], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.once('error', reject);
+    child.once('spawn', () => { child.unref(); resolve(); });
+  });
+}
+
+async function askToContinueGoogleSignIn(contents: WebContents, url: string) {
+  if (pendingGoogleSignInPrompts.has(contents.id)) return;
+  pendingGoogleSignInPrompts.add(contents.id);
+  try {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const result = await dialog.showMessageBox(mainWindow, {
+      type: 'info',
+      title: 'Continue Google sign-in in Chrome?',
+      message: 'Google blocks sign-in inside Vesper’s embedded page.',
+      detail: 'Open this sign-in page in Chrome to continue. Your Google sign-in will finish in Chrome.',
+      buttons: ['Open Chrome', 'Cancel'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (result.response !== 0) return;
+    try {
+      await openChrome(url);
+    } catch (error) {
+      await dialog.showMessageBox(mainWindow, {
+        type: 'warning',
+        title: 'Could not open Chrome',
+        message: error instanceof Error ? error.message : 'Google Chrome could not be launched.',
+        detail: 'Install Chrome or set it as your default browser, then try the sign-in again.',
+        buttons: ['OK'],
+      });
+    }
+  } finally {
+    pendingGoogleSignInPrompts.delete(contents.id);
+  }
+}
+
+function handleWebviewNavigation(event: Electron.Event, value: string, contents: WebContents) {
+  if (isGoogleSignInUrl(value)) {
+    event.preventDefault();
+    void askToContinueGoogleSignIn(contents, value);
+    return;
+  }
+  if (isNavigableUrl(value)) return;
+  event.preventDefault();
+  if (isRobloxAppLink(value)) openRobloxAppLink(value);
+}
+
+function profileSession(profileId: string) {
+  const id = safeProfileId(profileId);
+  return session.fromPartition(id === 'default' ? 'persist:vesper' : `persist:vesper-${id}`);
+}
+
 function browseSession() {
-  const partition = browserProfileId === 'default' ? 'persist:vesper' : `persist:vesper-${browserProfileId}`;
-  return session.fromPartition(partition);
+  return profileSession(browserProfileId);
 }
 
 function safeProfileId(value: unknown): string {
@@ -168,11 +351,9 @@ async function downloadStoreExtension(extensionId: string, profileId: string) {
   const installPath = path.join(root, extensionId);
   fs.mkdirSync(root, { recursive: true });
   const temporary = fs.mkdtempSync(path.join(root, '.install-'));
-  const zipPath = path.join(temporary, 'extension.zip');
   const unpackedPath = path.join(temporary, 'unpacked');
   try {
-    fs.writeFileSync(zipPath, packageBuffer.subarray(zipStart));
-    await extractZip(zipPath, { dir: unpackedPath });
+    await extractExtensionArchive(packageBuffer.subarray(zipStart), unpackedPath);
     const manifestPath = path.join(unpackedPath, 'manifest.json');
     if (!fs.existsSync(manifestPath)) throw new Error('The downloaded package has no extension manifest.');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { name?: string; version?: string; permissions?: string[]; host_permissions?: string[] };
@@ -209,7 +390,9 @@ function loadPermissionRules() {
     const parsed = JSON.parse(fs.readFileSync(permissionsFilePath(), 'utf8')) as PermissionRules;
     permissionRules = Object.fromEntries(Object.entries(parsed).filter(([origin, permissions]) =>
       Boolean(originFor(origin)) && Array.isArray(permissions),
-    ).map(([origin, permissions]) => [origin, permissions.filter(permission => CONTROLLED_PERMISSIONS.has(permission as PermissionName))]));
+    ).map(([origin, permissions]) => [origin, permissions.flatMap(permission =>
+      (permission as string) === 'media' ? ['camera', 'microphone'] : CONTROLLED_PERMISSIONS.has(permission as PermissionName) ? [permission] : [],
+    )]));
   } catch { permissionRules = {}; }
 }
 
@@ -217,25 +400,234 @@ function savePermissionRules() {
   fs.writeFileSync(permissionsFilePath(), JSON.stringify(permissionRules, null, 2), 'utf8');
 }
 
+function passwordVaultPath() {
+  return path.join(app.getPath('userData'), 'saved-passwords.json');
+}
+
+function passwordManagerSettingsPath() {
+  return path.join(app.getPath('userData'), 'password-manager-settings.json');
+}
+
+function loadPasswordManagerSettings() {
+  try {
+    const value = JSON.parse(fs.readFileSync(passwordManagerSettingsPath(), 'utf8')) as { enabled?: unknown };
+    passwordManagerEnabled = value.enabled !== false;
+  } catch { passwordManagerEnabled = true; }
+}
+
+function savePasswordManagerSettings() {
+  fs.writeFileSync(passwordManagerSettingsPath(), JSON.stringify({ enabled: passwordManagerEnabled }, null, 2), 'utf8');
+}
+
+async function passwordEncryptionAvailable() {
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) return false;
+  return process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text';
+}
+
+async function readPasswordVault(): Promise<PasswordVault> {
+  if (!fs.existsSync(passwordVaultPath())) return {};
+  if (!(await passwordEncryptionAvailable())) throw new Error('Vesper could not find secure operating-system storage for passwords on this device.');
+  const file = JSON.parse(await fs.promises.readFile(passwordVaultPath(), 'utf8')) as { version?: number; encrypted?: string };
+  if (file.version !== 1 || typeof file.encrypted !== 'string') throw new Error('The saved-password vault could not be read.');
+  const decrypted = await safeStorage.decryptStringAsync(Buffer.from(file.encrypted, 'base64'));
+  const vault = Object.fromEntries(Object.entries(JSON.parse(decrypted.result) as PasswordVault).filter(([, records]) => Array.isArray(records)));
+  if (decrypted.shouldReEncrypt) await writePasswordVault(vault);
+  return vault;
+}
+
+async function writePasswordVault(vault: PasswordVault) {
+  if (!(await passwordEncryptionAvailable())) throw new Error('Vesper could not find secure operating-system storage for passwords on this device.');
+  const encrypted = await safeStorage.encryptStringAsync(JSON.stringify(vault));
+  const destination = passwordVaultPath();
+  const temporary = `${destination}.${process.pid}.tmp`;
+  await fs.promises.writeFile(temporary, JSON.stringify({ version: 1, encrypted: encrypted.toString('base64') }), { encoding: 'utf8', mode: 0o600 });
+  await fs.promises.rename(temporary, destination);
+}
+
+async function listPasswordSummaries() {
+  const vault = await readPasswordVault();
+  return (vault[browserProfileId] ?? []).map(({ id, origin, username, createdAt, lastUsedAt }) => ({ id, origin, username, createdAt, lastUsedAt }));
+}
+
+async function removeSavedPassword(id: string) {
+  const vault = await readPasswordVault();
+  vault[browserProfileId] = (vault[browserProfileId] ?? []).filter(record => record.id !== id);
+  await writePasswordVault(vault);
+  return listPasswordSummaries();
+}
+
+async function clearSavedPasswords() {
+  const vault = await readPasswordVault();
+  delete vault[browserProfileId];
+  await writePasswordVault(vault);
+}
+
+function validatedPasswordMessage(contents: WebContents, value: unknown) {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as { pageUrl?: unknown; actionOrigin?: unknown; username?: unknown; password?: unknown };
+  if (typeof candidate.pageUrl !== 'string' || typeof candidate.actionOrigin !== 'string' || typeof candidate.username !== 'string' || typeof candidate.password !== 'string') return null;
+  const senderOrigin = originFor(contents.getURL());
+  const pageOrigin = originFor(candidate.pageUrl);
+  const actionOrigin = originFor(candidate.actionOrigin);
+  if (!senderOrigin || !senderOrigin.startsWith('https://') || senderOrigin !== pageOrigin || senderOrigin !== actionOrigin) return null;
+  if (!candidate.password.length || candidate.password.length > 4096 || candidate.username.length > 512) return null;
+  return { origin: senderOrigin, username: candidate.username, password: candidate.password };
+}
+
+const passwordPromptCooldown = new Map<string, number>();
+const pendingPasswordPrompts = new Map<string, (choice: number | null) => void>();
+function requestPasswordPrompt(prompt: { kind: 'save' | 'autofill'; origin: string; username?: string; usernames?: string[] }) {
+  if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve<number | null>(null);
+  const id = randomUUID();
+  return new Promise<number | null>(resolve => {
+    const timeout = setTimeout(() => {
+      pendingPasswordPrompts.delete(id);
+      resolve(null);
+    }, 120_000);
+    pendingPasswordPrompts.set(id, choice => {
+      clearTimeout(timeout);
+      resolve(choice);
+    });
+    mainWindow!.webContents.send('passwords:prompt', { id, ...prompt });
+  });
+}
+
+async function offerPasswordSave(contents: WebContents, payload: unknown, profileId: string) {
+  if (!passwordManagerEnabled || !mainWindow || mainWindow.isDestroyed()) return;
+  const candidate = validatedPasswordMessage(contents, payload);
+  if (!candidate) return;
+  const promptKey = `${profileId}\n${candidate.origin}\n${candidate.username}`;
+  const now = Date.now();
+  if ((passwordPromptCooldown.get(promptKey) ?? 0) > now) return;
+  passwordPromptCooldown.set(promptKey, now + 8000);
+  setTimeout(async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const host = new URL(candidate.origin).hostname;
+    const safeUsername = candidate.username.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 128);
+    const result = await requestPasswordPrompt({ kind: 'save', origin: candidate.origin, username: safeUsername });
+    if (result !== 0) return;
+    try {
+      const vault = await readPasswordVault();
+      const records = vault[profileId] ?? [];
+      const existing = records.find(record => record.origin === candidate.origin && record.username === candidate.username);
+      const record: PasswordRecord = existing
+        ? { ...existing, password: candidate.password, lastUsedAt: Date.now() }
+        : { id: randomUUID(), ...candidate, createdAt: Date.now(), lastUsedAt: Date.now() };
+      vault[profileId] = existing ? records.map(item => item.id === existing.id ? record : item) : [record, ...records];
+      await writePasswordVault(vault);
+    } catch (error) {
+      console.error('Vesper could not save this password:', error);
+      console.error('Vesper could not securely save this password.', error);
+    }
+  }, 900);
+}
+
+async function offerPasswordAutofill(contents: WebContents, payload: unknown, profileId: string) {
+  if (!passwordManagerEnabled || !payload || typeof payload !== 'object') return;
+  const pageUrl = (payload as { pageUrl?: unknown }).pageUrl;
+  if (typeof pageUrl !== 'string') return;
+  const origin = originFor(contents.getURL());
+  if (!origin || !origin.startsWith('https://') || originFor(pageUrl) !== origin) return;
+  try {
+    const vault = await readPasswordVault();
+    const records = (vault[profileId] ?? []).filter(record => record.origin === origin).sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+    if (records.length === 0) return;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const options = records.slice(0, 5);
+    const host = new URL(origin).hostname;
+    const labels = options.map(record => (record.username || 'Saved sign-in').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 60));
+    const result = await requestPasswordPrompt({ kind: 'autofill', origin, usernames: labels });
+    if (result === null || result < 0 || result >= options.length) return;
+    const chosen = options[result];
+    chosen.lastUsedAt = Date.now();
+    await writePasswordVault(vault);
+    if (!contents.isDestroyed() && originFor(contents.getURL()) === origin) {
+      contents.send('vesper-password:fill', { origin, username: chosen.username, password: chosen.password });
+    }
+  } catch (error) {
+    console.warn('Vesper password autofill was unavailable:', error);
+  }
+}
+
 function applyBlockerState(ses: Electron.Session) {
-  if (!blocker) return;
-  const shouldBlock = shieldEnabled && shieldLevel !== 'Permissive';
-  if (shouldBlock && !blocker.isBlockingEnabled(ses)) blocker.enableBlockingInSession(ses);
-  if (!shouldBlock && blocker.isBlockingEnabled(ses)) blocker.disableBlockingInSession(ses);
+  const selected = !shieldEnabled || shieldLevel === 'Permissive'
+    ? null
+    : shieldLevel === 'Balanced' ? balancedBlocker : strictBlocker;
+  const current = activeBlockers.get(ses) ?? null;
+  if (current === selected) return;
+  if (current?.isBlockingEnabled(ses)) current.disableBlockingInSession(ses);
+  if (selected) selected.enableBlockingInSession(ses);
+  activeBlockers.set(ses, selected);
+}
+
+function shieldStatus() {
+  return {
+    state: blockerLoadState,
+    enabled: blockerLoadState === 'ready' && shieldEnabled && shieldLevel !== 'Permissive',
+    level: shieldLevel,
+    message: blockerLoadMessage,
+  } as const;
+}
+
+function publishShieldStatus() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('shield:status', shieldStatus());
+}
+
+function trackBlockedRequests(engine: ElectronBlocker) {
+  const onBeforeRequest = engine.onBeforeRequest.bind(engine);
+  engine.onBeforeRequest = (details, callback) => {
+    onBeforeRequest(details, response => {
+      if (response.cancel || response.redirectURL) {
+        blockedRequestBatch += 1;
+        if (!blockedRequestTimer) {
+          blockedRequestTimer = setTimeout(() => {
+            const count = blockedRequestBatch;
+            blockedRequestBatch = 0;
+            blockedRequestTimer = null;
+            if (count > 0 && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('shield:blocked', { count });
+          }, 350);
+        }
+      }
+      callback(response);
+    });
+  };
 }
 
 async function setupBlocker(ses: Electron.Session) {
+  if (strictBlocker && balancedBlocker) {
+    applyBlockerState(ses);
+    publishShieldStatus();
+    return;
+  }
+  blockerLoadState = 'loading';
+  blockerLoadMessage = '';
+  publishShieldStatus();
   try {
     const cacheDirectory = path.join(app.getPath('userData'), 'filter-cache');
     fs.mkdirSync(cacheDirectory, { recursive: true });
-    blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
-      path: path.join(cacheDirectory, 'ads-and-tracking.bin'),
-      read: fs.promises.readFile,
-      write: fs.promises.writeFile,
-    });
+    const [balanced, strict] = await Promise.all([
+      ElectronBlocker.fromPrebuiltAdsOnly(fetch, {
+        path: path.join(cacheDirectory, 'ads-only.bin'),
+        read: fs.promises.readFile,
+        write: fs.promises.writeFile,
+      }),
+      ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
+        path: path.join(cacheDirectory, 'ads-and-tracking.bin'),
+        read: fs.promises.readFile,
+        write: fs.promises.writeFile,
+      }),
+    ]);
+    balancedBlocker = balanced;
+    strictBlocker = strict;
+    trackBlockedRequests(balanced);
+    trackBlockedRequests(strict);
+    blockerLoadState = 'ready';
     applyBlockerState(ses);
+    publishShieldStatus();
   } catch (error) {
-    // Browsing still works if first-run filter retrieval is unavailable.
+    blockerLoadState = 'unavailable';
+    blockerLoadMessage = error instanceof Error ? error.message.slice(0, 220) : 'Filter lists could not be loaded.';
+    publishShieldStatus();
     console.warn('Vesper blocker failed to initialize:', error);
   }
 }
@@ -243,26 +635,77 @@ async function setupBlocker(ses: Electron.Session) {
 function wireSession(ses: Electron.Session) {
   if (wiredSessions.has(ses)) return;
   wiredSessions.add(ses);
+  const configuredDownloadPath = downloadPath || app.getPath('downloads');
+  try {
+    fs.mkdirSync(configuredDownloadPath, { recursive: true });
+    ses.setDownloadPath(configuredDownloadPath);
+  } catch (error) {
+    console.warn('Could not set the browser download folder; using Windows Downloads.', error);
+    downloadPath = app.getPath('downloads');
+    ses.setDownloadPath(downloadPath);
+  }
   ses.setUserAgent(chromeUserAgent());
 
-  // Site capabilities are denied unless the user has granted that exact
-  // capability to that exact origin from Settings.
-  const decidePermission = (webContents: WebContents | null, permission: string, callback: (allowed: boolean) => void) => {
-    const origin = webContents ? originFor(webContents.getURL()) : null;
-    callback(Boolean(origin && CONTROLLED_PERMISSIONS.has(permission as PermissionName) && permissionRules[origin]?.includes(permission as PermissionName)));
-  };
-  ses.setPermissionRequestHandler((webContents, permission, callback) => decidePermission(webContents, permission, callback));
+  // Each site permission remains off until the user approves it for that origin.
+  ses.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const origin = originFor(details?.requestingUrl || webContents?.getURL() || '');
+    if (!origin || (permission !== 'media' && !CONTROLLED_PERMISSIONS.has(permission as PermissionName))) { callback(false); return; }
+    const requested: PermissionName[] = permission === 'media'
+      ? [
+          ...(('mediaTypes' in details && details.mediaTypes?.includes('video')) ? ['camera' as const] : []),
+          ...(('mediaTypes' in details && details.mediaTypes?.includes('audio')) ? ['microphone' as const] : []),
+        ]
+      : permission === 'geolocation' ? ['geolocation']
+        : permission === 'notifications' ? ['notifications']
+          : permission === 'clipboard-sanitized-write' ? ['clipboard-sanitized-write'] : [];
+    if (!requested.length) { callback(false); return; }
+    if (requested.every(item => permissionRules[origin]?.includes(item))) { callback(true); return; }
+    if (!mainWindow || mainWindow.isDestroyed()) { callback(false); return; }
+    const id = `permission-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const timer = setTimeout(() => {
+      pendingPermissionRequests.delete(id);
+      callback(false);
+    }, 60_000);
+    pendingPermissionRequests.set(id, {
+      timer,
+      respond: (allow, remember) => {
+        if (remember && allow) {
+          const rules = new Set(permissionRules[origin] ?? []);
+          requested.forEach(item => rules.add(item));
+          permissionRules[origin] = [...rules];
+          savePermissionRules();
+        }
+        callback(allow);
+      },
+    });
+    mainWindow.webContents.send('permissions:request', { id, origin, permissions: requested });
+  });
   ses.setPermissionCheckHandler((webContents, permission) => {
     const origin = webContents ? originFor(webContents.getURL()) : null;
-    return Boolean(origin && CONTROLLED_PERMISSIONS.has(permission as PermissionName) && permissionRules[origin]?.includes(permission as PermissionName));
+    const required: PermissionName[] = permission === 'media' ? ['camera', 'microphone'] : [permission as PermissionName];
+    return Boolean(origin && (permission === 'media' || CONTROLLED_PERMISSIONS.has(permission as PermissionName)) && required.every(item => permissionRules[origin]?.includes(item)));
   });
 
   ses.on('will-download', (_event, item) => {
     const id = `dl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     downloadItems.set(id, item);
-
-    if (downloadPath) {
-      item.setSavePath(path.join(downloadPath, item.getFilename()));
+    // Set the destination synchronously before Chromium can show a Save As
+    // prompt. Downloads go straight to the selected folder, or Windows Downloads.
+    let destinationDirectory = downloadPath || app.getPath('downloads');
+    try {
+      fs.mkdirSync(destinationDirectory, { recursive: true });
+      item.setSavePath(downloadDestination(destinationDirectory, item.getFilename()));
+    } catch (error) {
+      console.warn('Selected download folder is unavailable; falling back to Downloads.', error);
+      destinationDirectory = app.getPath('downloads');
+      try {
+        fs.mkdirSync(destinationDirectory, { recursive: true });
+        item.setSavePath(downloadDestination(destinationDirectory, item.getFilename()));
+      } catch (fallbackError) {
+        console.error('Could not set a download destination:', fallbackError);
+        downloadItems.delete(id);
+        return;
+      }
     }
 
     mainWindow?.webContents.send('download:started', {
@@ -302,47 +745,37 @@ function wireSession(ses: Electron.Session) {
 
 function attachWebContents(contents: WebContents) {
   const isDev = process.env.NODE_ENV === 'development';
-  contents.on('dom-ready', () => {
-    const url = contents.getURL();
-    if (!url.startsWith('https://')) return;
-    // Ask before a site starts a WebAuthn registration. The actual credential
-    // is created by Chromium and the system authenticator, never by Vesper.
-    void contents.executeJavaScript(`(() => {
-      const credentials = navigator.credentials;
-      if (!credentials || credentials.__vesperCreateWrapped) return;
-      const originalCreate = credentials.create.bind(credentials);
-      const wrappedCreate = function(options) {
-        if (!options || !options.publicKey) return originalCreate(options);
-        const host = location.hostname;
-        const allow = window.confirm('Save a passkey for ' + host + ' for next time?\\n\\nContinue to your device authenticator (such as Windows Hello or a security key). Vesper does not store your passkey.');
-        if (!allow) return Promise.reject(new DOMException('Passkey creation was canceled.', 'NotAllowedError'));
-        return originalCreate(options);
-      };
-      Object.defineProperty(credentials, 'create', { configurable: true, value: wrappedCreate });
-      Object.defineProperty(credentials, '__vesperCreateWrapped', { value: true });
-    })();`).catch(() => {});
+  const contentProfileId = browserProfileId;
+  contents.on('ipc-message', (_event, channel, payload) => {
+    if (channel === 'vesper-password:submit') void offerPasswordSave(contents, payload, contentProfileId);
+    else if (channel === 'vesper-password:request-autofill') void offerPasswordAutofill(contents, payload, contentProfileId);
   });
   contents.setWindowOpenHandler(({ url }) => {
+    if (isGoogleSignInUrl(url)) {
+      void askToContinueGoogleSignIn(contents, url);
+      return { action: 'deny' };
+    }
     if (isNavigableUrl(url)) mainWindow?.webContents.send('browser:new-tab', url);
+    else if (isRobloxAppLink(url)) openRobloxAppLink(url);
     return { action: 'deny' };
   });
-  contents.on('will-navigate', (event, url) => {
-    if (!isNavigableUrl(url)) event.preventDefault();
-  });
+  contents.on('will-navigate', (event, url) => handleWebviewNavigation(event, url, contents));
+  contents.on('will-redirect', (event, url) => handleWebviewNavigation(event, url, contents));
 
   contents.on('context-menu', (_event, params) => {
     const template: Electron.MenuItemConstructorOptions[] = [];
 
     if (params.linkURL) {
-      template.push(
-        {
+      if (isRobloxAppLink(params.linkURL)) {
+        template.push({ label: 'Open in Roblox', click: () => openRobloxAppLink(params.linkURL) });
+      } else if (isNavigableUrl(params.linkURL)) {
+        template.push({
           label: 'Open link in new tab',
           click: () => mainWindow?.webContents.send('browser:new-tab', params.linkURL),
-        },
-        {
-          label: 'Copy link address',
-          click: () => clipboard.writeText(params.linkURL),
-        },
+        });
+      }
+      template.push(
+        { label: 'Copy link address', click: () => clipboard.writeText(params.linkURL) },
         { type: 'separator' },
       );
     }
@@ -425,15 +858,29 @@ function createWindow() {
       nodeIntegrationInWorker: false,
       webviewTag: true,
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: [
+        `--vesper-app-version=${app.getVersion()}`,
+        ...(setupAfterInstall ? ['--vesper-setup-after-install'] : []),
+        ...(freshInstallId ? [`--vesper-fresh-install=${freshInstallId}`] : []),
+      ],
       sandbox: true,
     },
   });
 
+  const previewConfirmation = process.argv.includes('--preview-confirmation');
   if (isDev) {
-    mainWindow.loadURL('http://localhost:5173');
+    mainWindow.loadURL(previewConfirmation ? 'http://localhost:5173/?preview=confirmation' : 'http://localhost:5173');
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'), previewConfirmation ? { query: { preview: 'confirmation' } } : undefined);
   }
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (!pendingExternalUrls.length) return;
+    setTimeout(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      for (const url of pendingExternalUrls.splice(0)) mainWindow.webContents.send('browser:new-tab', url);
+    }, 250);
+  });
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
@@ -607,6 +1054,7 @@ function readHtmlBookmarks(filePath: string) {
 }
 
 function registerIpcHandlers() {
+  ipcMain.handle('browser:set-default', async () => registerAsDefaultBrowser());
   ipcMain.handle('profiles:activate', async (_event, value: unknown) => {
     browserProfileId = safeProfileId(value);
     saveActiveProfile();
@@ -713,12 +1161,16 @@ function registerIpcHandlers() {
     });
     if (result.canceled || !result.filePaths[0]) return null;
     downloadPath = result.filePaths[0];
+    fs.mkdirSync(downloadPath, { recursive: true });
+    browseSession().setDownloadPath(downloadPath);
     return downloadPath;
   });
 
   ipcMain.handle('downloads:default-path', () => app.getPath('downloads'));
   ipcMain.handle('downloads:set-path', (_e, next: string) => {
-    downloadPath = next || '';
+    downloadPath = next || app.getPath('downloads');
+    fs.mkdirSync(downloadPath, { recursive: true });
+    browseSession().setDownloadPath(downloadPath);
     return downloadPath;
   });
   ipcMain.handle('downloads:cancel', (_e, id: string) => downloadItems.get(id)?.cancel());
@@ -734,6 +1186,108 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('permissions:list', () => permissionRules);
+  ipcMain.handle('backups:encrypt', async (event, payload: { passphrase?: unknown; data?: unknown; profileIds?: unknown }) => {
+    if (event.sender !== mainWindow?.webContents) throw new Error('Backup requests must come from Vesper.');
+    const passphrase = payload?.passphrase;
+    const profileIds = payload?.profileIds;
+    if (typeof passphrase !== 'string' || passphrase.length < 12 || passphrase.length > 256) throw new Error('Use a backup passphrase between 12 and 256 characters.');
+    if (!payload.data || typeof payload.data !== 'object' || !Array.isArray(profileIds) || profileIds.length > 30 ||
+      profileIds.some(id => typeof id !== 'string' || safeProfileId(id) !== id)) throw new Error('The backup data is invalid.');
+    const ids = [...new Set(profileIds as string[])];
+    const cookies: Record<string, Electron.Cookie[]> = {};
+    for (const id of ids) cookies[id] = await profileSession(id).cookies.get({});
+    const vault = await readPasswordVault();
+    const archive = JSON.stringify({
+      format: 'vesper-encrypted-backup', version: 2, createdAt: new Date().toISOString(),
+      data: payload.data, secrets: { passwordVault: vault, passwordManagerEnabled, cookies },
+    });
+    if (archive.length > 100_000_000) throw new Error('This backup is larger than Vesper can package.');
+    const salt = randomBytes(16);
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', scryptSync(passphrase, salt, 32), iv);
+    const encrypted = Buffer.concat([cipher.update(archive, 'utf8'), cipher.final()]);
+    return { format: 'vesper-encrypted-backup', version: 2, kdf: 'scrypt', cipher: 'aes-256-gcm',
+      salt: salt.toString('base64'), iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: encrypted.toString('base64') };
+  });
+  ipcMain.handle('backups:restore', async (event, payload: { passphrase?: unknown; envelope?: unknown }) => {
+    if (event.sender !== mainWindow?.webContents) throw new Error('Backup requests must come from Vesper.');
+    const passphrase = payload?.passphrase;
+    const envelope = payload?.envelope as { format?: unknown; version?: unknown; salt?: unknown; iv?: unknown; tag?: unknown; data?: unknown } | undefined;
+    if (typeof passphrase !== 'string' || passphrase.length < 1 || passphrase.length > 256 || !envelope ||
+      envelope.format !== 'vesper-encrypted-backup' || envelope.version !== 2 ||
+      ![envelope.salt, envelope.iv, envelope.tag, envelope.data].every(value => typeof value === 'string' && value.length < 150_000_000)) {
+      throw new Error('That file is not a supported encrypted Vesper backup.');
+    }
+    const salt = Buffer.from(envelope.salt as string, 'base64');
+    const iv = Buffer.from(envelope.iv as string, 'base64');
+    const tag = Buffer.from(envelope.tag as string, 'base64');
+    const ciphertext = Buffer.from(envelope.data as string, 'base64');
+    if (salt.length !== 16 || iv.length !== 12 || tag.length !== 16 || ciphertext.length > 100_000_000) throw new Error('The encrypted backup has invalid data.');
+    let archive: { data?: unknown; secrets?: { passwordVault?: unknown; passwordManagerEnabled?: unknown; cookies?: unknown } };
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', scryptSync(passphrase, salt, 32), iv);
+      decipher.setAuthTag(tag);
+      const decoded = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+      archive = JSON.parse(decoded);
+    } catch { throw new Error('Could not decrypt this backup. Check the passphrase and file.'); }
+    const rawVault = archive.secrets?.passwordVault;
+    const rawCookies = archive.secrets?.cookies;
+    const validVault = !!rawVault && typeof rawVault === 'object' && !Array.isArray(rawVault) && Object.entries(rawVault).every(([id, records]) =>
+      safeProfileId(id) === id && Array.isArray(records) && records.every(record => !!record && typeof record === 'object' &&
+        typeof record.id === 'string' && typeof record.origin === 'string' && typeof record.username === 'string' &&
+        typeof record.password === 'string' && typeof record.createdAt === 'number' && typeof record.lastUsedAt === 'number'));
+    const validCookies = !!rawCookies && typeof rawCookies === 'object' && !Array.isArray(rawCookies) && Object.entries(rawCookies).every(([id, cookies]) =>
+      safeProfileId(id) === id && Array.isArray(cookies) && cookies.every(cookie => !!cookie && typeof cookie === 'object' &&
+        typeof cookie.name === 'string' && typeof cookie.value === 'string' && typeof cookie.domain === 'string'));
+    const backupData = archive.data as Record<string, unknown> | undefined;
+    const requiredArrays = ['profiles', 'tabs', 'workspaces', 'bookmarks', 'bookmarkFolders', 'pinnedApps', 'recentlyClosedTabs', 'history'];
+    const validData = !!backupData && requiredArrays.every(key => Array.isArray(backupData[key])) &&
+      (backupData.profiles as unknown[]).every(profile => !!profile && typeof profile === 'object' &&
+        typeof (profile as { id?: unknown }).id === 'string' && safeProfileId((profile as { id: string }).id) === (profile as { id: string }).id);
+    if (!validData || !archive.secrets || !validVault || !validCookies) {
+      throw new Error('The decrypted backup is incomplete.');
+    }
+    const cookiesByProfile = rawCookies as Record<string, Electron.Cookie[]>;
+    const ids = Object.keys(cookiesByProfile).map(safeProfileId);
+    await writePasswordVault(archive.secrets.passwordVault as PasswordVault);
+    if (typeof archive.secrets.passwordManagerEnabled === 'boolean') {
+      passwordManagerEnabled = archive.secrets.passwordManagerEnabled;
+      savePasswordManagerSettings();
+    }
+    let restoredCookies = 0;
+    for (const id of ids) {
+      const ses = profileSession(id);
+      for (const cookie of await ses.cookies.get({})) {
+        const host = cookie.domain?.replace(/^\./, '');
+        if (!host) continue;
+        await ses.cookies.remove(`${cookie.secure ? 'https' : 'http'}://${host}${cookie.path || '/'}`, cookie.name);
+      }
+      for (const cookie of (cookiesByProfile[id] ?? []).slice(0, 50_000)) {
+        const host = cookie.domain?.replace(/^\./, '');
+        if (!host || !/^[a-z0-9.-]+$/i.test(host) || !cookie.name || typeof cookie.value !== 'string' ||
+          (cookie.expirationDate !== undefined && cookie.expirationDate <= Date.now() / 1000)) continue;
+        const details: Electron.CookiesSetDetails = {
+          url: `${cookie.secure ? 'https' : 'http'}://${host}${cookie.path || '/'}`,
+          name: cookie.name, value: cookie.value, path: cookie.path || '/', secure: cookie.secure,
+          httpOnly: cookie.httpOnly, sameSite: cookie.sameSite,
+          ...(!cookie.hostOnly && cookie.domain ? { domain: cookie.domain } : {}),
+          ...(cookie.expirationDate ? { expirationDate: cookie.expirationDate } : {}),
+        };
+        await ses.cookies.set(details);
+        restoredCookies++;
+      }
+    }
+    const vault = rawVault as PasswordVault;
+    return { data: archive.data, restoredCookies, restoredPasswords: Object.values(vault).reduce((sum, records) => sum + (Array.isArray(records) ? records.length : 0), 0) };
+  });
+  ipcMain.on('permissions:respond', (event, payload: { id?: unknown; allow?: unknown; remember?: unknown }) => {
+    if (event.sender !== mainWindow?.webContents || typeof payload?.id !== 'string') return;
+    const pending = pendingPermissionRequests.get(payload.id);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingPermissionRequests.delete(payload.id);
+    pending.respond(payload.allow === true, payload.remember === true);
+  });
   ipcMain.handle('permissions:set', (_event, origin: string, permission: PermissionName, allowed: boolean) => {
     const normalizedOrigin = originFor(origin);
     if (!normalizedOrigin || !CONTROLLED_PERMISSIONS.has(permission)) throw new Error('Invalid permission rule.');
@@ -745,6 +1299,30 @@ function registerIpcHandlers() {
     return permissionRules;
   });
 
+  ipcMain.handle('passwords:list', async () => ({ enabled: passwordManagerEnabled, items: await listPasswordSummaries() }));
+  ipcMain.on('passwords:prompt-response', (event, payload: unknown) => {
+    if (event.sender !== mainWindow?.webContents || !payload || typeof payload !== 'object') return;
+    const response = payload as { id?: unknown; choice?: unknown };
+    if (typeof response.id !== 'string' || (response.choice !== null && (!Number.isInteger(response.choice) || (response.choice as number) < 0 || (response.choice as number) > 5))) return;
+    const resolve = pendingPasswordPrompts.get(response.id);
+    if (!resolve) return;
+    pendingPasswordPrompts.delete(response.id);
+    resolve(response.choice as number | null);
+  });
+  ipcMain.handle('passwords:set-enabled', (_event, enabled: unknown) => {
+    passwordManagerEnabled = enabled === true;
+    savePasswordManagerSettings();
+    return passwordManagerEnabled;
+  });
+  ipcMain.handle('passwords:remove', async (_event, id: unknown) => {
+    if (typeof id !== 'string' || id.length > 100) throw new Error('Invalid saved password.');
+    return removeSavedPassword(id);
+  });
+  ipcMain.handle('passwords:clear', async () => {
+    await clearSavedPasswords();
+    return true;
+  });
+
   ipcMain.handle('updates:check', async () => {
     if (!app.isPackaged) return { state: 'development' };
     await autoUpdater.checkForUpdates();
@@ -754,10 +1332,17 @@ function registerIpcHandlers() {
     if (app.isPackaged) autoUpdater.quitAndInstall();
   });
 
-  ipcMain.handle('shield:set', (_e, enabled: boolean, level: typeof shieldLevel) => {
-    shieldEnabled = enabled;
-    if (level) shieldLevel = level;
+  ipcMain.handle('shield:status', () => shieldStatus());
+  ipcMain.handle('shield:refresh', async () => {
+    await setupBlocker(browseSession());
+    return shieldStatus();
+  });
+  ipcMain.handle('shield:set', (_e, enabled: unknown, level: unknown) => {
+    shieldEnabled = enabled === true;
+    if (level === 'Strict' || level === 'Balanced' || level === 'Permissive') shieldLevel = level;
     applyBlockerState(browseSession());
+    publishShieldStatus();
+    return shieldStatus();
   });
 }
 
@@ -768,10 +1353,30 @@ if (process.platform === 'win32') {
 
 app.commandLine.appendSwitch('enable-features', 'OverlayScrollbar,FluentOverlayScrollbar');
 
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, commandLine) => {
+    const externalUrl = commandLine.find((argument) => isNavigableUrl(argument));
+    if (externalUrl) queueExternalUrl(externalUrl);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    queueExternalUrl(url);
+  });
+}
+
 app.whenReady().then(async () => {
+  if (!hasSingleInstanceLock) return;
   downloadPath = app.getPath('downloads');
   loadActiveProfile();
   loadPermissionRules();
+  loadPasswordManagerSettings();
   wireSession(browseSession());
   void setupBlocker(browseSession());
   registerIpcHandlers();
@@ -783,6 +1388,10 @@ app.whenReady().then(async () => {
         event.preventDefault();
         return;
       }
+      // The download listener must be installed on the exact session the
+      // embedded page will use, before Chromium begins loading that page.
+      const webviewSession = params.partition ? session.fromPartition(params.partition) : session.defaultSession;
+      wireSession(webviewSession);
       webPreferences.nodeIntegration = false;
       webPreferences.nodeIntegrationInSubFrames = false;
       webPreferences.nodeIntegrationInWorker = false;
@@ -790,14 +1399,27 @@ app.whenReady().then(async () => {
       webPreferences.allowRunningInsecureContent = false;
       webPreferences.sandbox = true;
       webPreferences.contextIsolation = true;
-      delete webPreferences.preload;
+      webPreferences.preload = path.join(__dirname, 'webviewPreload.js');
     });
     if (contents.getType() === 'webview') {
+      contents.on('before-input-event', (event, input) => {
+        if (input.type !== 'keyDown' || !mainWindow) return;
+        const key = input.key.length === 1 ? input.key.toUpperCase() : input.key;
+        const chord = [input.control && 'Ctrl', input.alt && 'Alt', input.shift && 'Shift',
+          input.meta && 'Meta', key].filter(Boolean).join('+');
+        if (!browserShortcutBindings.has(chord)) return;
+        event.preventDefault();
+        mainWindow.webContents.send('browser:shortcut', {
+          key: input.key, ctrlKey: input.control, shiftKey: input.shift, altKey: input.alt, metaKey: input.meta,
+        });
+      });
       attachWebContents(contents);
     }
   });
 
   createWindow();
+  const startupUrl = process.argv.find((argument) => isNavigableUrl(argument));
+  if (startupUrl) queueExternalUrl(startupUrl);
   setupAutoUpdates();
 
   app.on('activate', () => {

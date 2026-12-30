@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.7 — Windows release
+
+- Refined the sidebar, browser frame, appearance settings, and first-run setup.
+- Improved tab organization, download handling, guided tours, and browser tools.
+- Added password prompts and per-site permission controls.
+- Hardened Chrome extension archive extraction and added security tests.
+- Added release checksums, automated verification, and Windows Defender scanning.
+- Added build provenance for public GitHub releases.
+
+The Windows installer remains unsigned and may trigger SmartScreen warnings.
+
 ## 0.4.0 — HUGE OVERHAUL
 
 - Reworked the browser interface with a more spacious new-tab page and refined graphite-violet styling.

@@ -84,7 +84,7 @@ fn open_in_file_explorer(path: String) -> Result<(), String> {
     {
         use std::process::Command;
         let mut cmd = Command::new("explorer");
-        if std::path::Path::new(&path).exists() {
+        if std::path::Path::new(&path).is_file() {
             cmd.arg("/select,").arg(&path);
         } else {
             cmd.arg(&path);
@@ -92,10 +92,20 @@ fn open_in_file_explorer(path: String) -> Result<(), String> {
         cmd.spawn().map_err(|e| format!("Failed to open file explorer: {}", e))?;
         Ok(())
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg(&path).spawn().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         Ok(())
     }
+}
+
+#[tauri::command]
+fn default_download_directory(app: AppHandle) -> Result<String, String> {
+    app.path().download_dir().map(|path| path.to_string_lossy().into_owned()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -349,11 +359,25 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            native_tabs::native_tab_open,
+            native_tabs::native_tab_visibility,
+            native_tabs::native_tab_bounds,
+            native_tabs::native_tab_close,
+            native_tabs::native_tab_action,
+            native_tabs::native_tab_zoom,
+            native_tabs::native_tab_mute,
+            native_tabs::native_tab_audible,
+            native_tabs::native_tab_pip,
+            native_tabs::native_tab_find,
+            native_tabs::native_download_directory,
+            #[cfg(windows)]
+            windows_downloads::native_download_control,
             minimize_window,
             toggle_maximize_window,
             close_window,
             is_window_maximized,
             open_in_file_explorer,
+            default_download_directory,
             read_local_store,
             write_local_store,
             test_dns_diagnostics,
@@ -371,3 +395,6 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
 }
+mod native_tabs;
+#[cfg(windows)]
+mod windows_downloads;

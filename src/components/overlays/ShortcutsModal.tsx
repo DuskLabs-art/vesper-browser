@@ -16,6 +16,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ isOpen, onClose 
         { label: 'New Tab', key: 'Ctrl + T' },
         { label: 'Close Active Tab', key: 'Ctrl + W' },
         { label: 'Reopen Closed Tab', key: 'Ctrl + Shift + T' },
+        { label: 'Search Tabs', key: 'Ctrl + Shift + A' },
         { label: 'Cycle Next Tab', key: 'Ctrl + Tab' },
         { label: 'Cycle Previous Tab', key: 'Ctrl + Shift + Tab' },
         { label: 'Reload Page', key: 'Ctrl + R / F5' },

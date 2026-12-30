@@ -35,6 +35,12 @@ target/
 .oxlintrc.json
 dist-electron/
 release/
+release-mac/
+release-public/
+release-verify/
+release-v*/
+release-workflow/
+output/
 images/
 monster_output/
 skills_vault/
@@ -51,3 +57,14 @@ obsidian_*.mjs
 monster_*.mjs
 debug.log
 meta.json
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+upload_setup.json
+upload_vesper.json
+err.txt
+out.txt

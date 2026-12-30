@@ -6,6 +6,8 @@ import type {
 } from '../types/browser';
 import {
   goBackWebview,
+  captureTabPreview,
+  forgetTabPreview,
   goForwardWebview,
   muteWebview,
   navigateWebview,
@@ -39,10 +41,11 @@ const DEFAULT_WORKSPACES: Workspace[] = [
 
 const DEFAULT_PINNED_APPS: PinnedApp[] = [
   { id: 'pin-google', name: 'Google', url: 'https://google.com', domain: 'google.com' },
-  { id: 'pin-github', name: 'GitHub', url: 'https://github.com', domain: 'github.com' },
-  { id: 'pin-yt', name: 'YouTube', url: 'https://youtube.com', domain: 'youtube.com' },
   { id: 'pin-mail', name: 'Gmail', url: 'https://mail.google.com', domain: 'mail.google.com' },
+  { id: 'pin-yt', name: 'YouTube', url: 'https://youtube.com', domain: 'youtube.com' },
+  { id: 'pin-chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com', domain: 'chatgpt.com' },
   { id: 'pin-maps', name: 'Maps', url: 'https://maps.google.com', domain: 'maps.google.com' },
+  { id: 'pin-github', name: 'GitHub', url: 'https://github.com', domain: 'github.com' },
 ];
 
 interface BrowserStore {
@@ -71,6 +74,7 @@ interface BrowserStore {
   omnibarInput: string;
   isOmnibarFocused: boolean;
   commandPaletteOpen: boolean;
+  commandPaletteTabsOnly: boolean;
   downloadsDrawerOpen: boolean;
   settingsModalOpen: boolean;
   certificateModalOpen: boolean;
@@ -81,7 +85,7 @@ interface BrowserStore {
 
   createTab: (url?: string, workspaceId?: string) => string;
   closeTab: (tabId: string) => void;
-  reopenClosedTab: () => void;
+  reopenClosedTab: (tabId?: string) => void;
   setActiveTab: (tabId: string) => void;
   navigateTab: (tabId: string, input: string) => void;
   reloadTab: (tabId: string) => void;
@@ -91,6 +95,7 @@ interface BrowserStore {
   cycleTab: (direction: 'next' | 'prev') => void;
   duplicateTab: (tabId: string) => void;
   togglePin: (tabId: string) => void;
+  moveTab: (tabId: string, targetId: string) => void;
   toggleMute: (tabId: string) => void;
   updateTabState: (tabId: string, partial: Partial<Tab>) => void;
 
@@ -102,6 +107,7 @@ interface BrowserStore {
   removeBookmark: (id: string) => void;
   createBookmarkFolder: (name: string, parentId?: string) => string | null;
   moveBookmark: (id: string, folderId?: string) => void;
+  reorderBookmark: (id: string, targetId: string) => void;
   removeBookmarkFolder: (id: string) => void;
   toggleBookmark: (url: string, title: string) => void;
   isBookmarked: (url: string) => boolean;
@@ -116,10 +122,14 @@ interface BrowserStore {
 
   setShieldLevel: (level: ShieldStats['shieldLevel']) => void;
   toggleShield: () => void;
-  incrementShieldStats: (trackers?: number, ads?: number) => void;
+  incrementShieldStats: (blockedRequests?: number) => void;
 
   setUserProfile: (profile: Partial<UserProfile>) => void;
   setActiveWorkspace: (workspaceId: string) => void;
+  addQuickLink: (name: string, url: string) => string | null;
+  updateQuickLink: (id: string, name: string, url: string) => boolean;
+  removeQuickLink: (id: string) => void;
+  moveQuickLink: (id: string, direction: -1 | 1) => void;
 
   addHistoryItem: (item: Omit<HistoryItem, 'id'>) => void;
   clearHistory: () => void;
@@ -128,7 +138,7 @@ interface BrowserStore {
   updateSettings: (partial: Partial<BrowserSettings>) => void;
   setOmnibarInput: (val: string) => void;
   setIsOmnibarFocused: (focused: boolean) => void;
-  setCommandPaletteOpen: (open: boolean) => void;
+  setCommandPaletteOpen: (open: boolean, tabsOnly?: boolean) => void;
   setDownloadsDrawerOpen: (open: boolean) => void;
   setSettingsModalOpen: (open: boolean) => void;
   setCertificateModalOpen: (open: boolean) => void;
@@ -199,12 +209,8 @@ export const useBrowserStore = create<BrowserStore>()(
       downloads: [],
       pinnedApps: DEFAULT_PINNED_APPS,
       shieldStats: {
-        trackersBlocked: 0,
-        adsBlocked: 0,
-        httpsUpgrades: 0,
-        fingerprintingDefended: 0,
-        memorySavedMb: 0,
-        shieldLevel: 'Balanced',
+        blockedRequests: 0,
+        shieldLevel: 'Strict',
         enabled: true,
       },
       userProfile: {
@@ -222,6 +228,24 @@ export const useBrowserStore = create<BrowserStore>()(
         downloadPath: '',
         sidebarCollapsed: false,
         theme: 'obsidian-violet',
+        showQuickLinks: true,
+        showRecentlyVisited: true,
+        reduceMotion: false,
+        sidebarTexture: true,
+        sidebarMaterial: 'vesper-plum',
+        sidebarColor: '#2e223e',
+        windowColor: '',
+        adaptiveWindow: true,
+        colorHarmony: 0,
+        sidebarLayout: 'classic',
+        accentColor: '#bd86ff',
+        sidebarOpacity: 72,
+        grainStrength: 30,
+        cornerRadius: 10,
+        uiDensity: 'comfortable',
+        showNewTabLogo: true,
+        showNewTabTagline: true,
+        showPrivacyStatus: true,
       },
       recentlyClosedTabs: [],
       history: [],
@@ -230,6 +254,7 @@ export const useBrowserStore = create<BrowserStore>()(
       omnibarInput: '',
       isOmnibarFocused: false,
       commandPaletteOpen: false,
+      commandPaletteTabsOnly: false,
       downloadsDrawerOpen: false,
       settingsModalOpen: false,
       certificateModalOpen: false,
@@ -268,6 +293,7 @@ export const useBrowserStore = create<BrowserStore>()(
         const { tabs, activeTabId, splitTabId, recentlyClosedTabs, activeWorkspaceId } = get();
         const tab = tabs.find(t => t.id === tabId);
         if (!tab) return;
+        forgetTabPreview(tabId);
 
         const remaining = tabs.filter(t => t.id !== tabId);
         const updatedClosed = [tab, ...recentlyClosedTabs].slice(0, 20);
@@ -281,7 +307,7 @@ export const useBrowserStore = create<BrowserStore>()(
 
         const nextTab = remaining.find(t => t.id === nextActiveId);
         set({
-          tabs: remaining,
+          tabs: remaining.map(t => t.id === nextActiveId ? { ...t, deferred: false, sleeping: false, lastAccessed: Date.now() } : t),
           activeTabId: nextActiveId,
           splitTabId: nextSplitId,
           recentlyClosedTabs: updatedClosed,
@@ -294,13 +320,16 @@ export const useBrowserStore = create<BrowserStore>()(
         }
       },
 
-      reopenClosedTab: () => {
+      reopenClosedTab: (tabId) => {
         const { recentlyClosedTabs } = get();
         if (recentlyClosedTabs.length === 0) return;
-        const [tab, ...rest] = recentlyClosedTabs;
+        const tab = tabId ? recentlyClosedTabs.find(t => t.id === tabId) : recentlyClosedTabs[0];
+        if (!tab) return;
+        const rest = recentlyClosedTabs.filter(t => t.id !== tab.id);
         set(s => ({
-          tabs: [...s.tabs, { ...tab, isLoading: !tab.url.startsWith('vesper://') }],
+          tabs: [...s.tabs, { ...tab, deferred: false, sleeping: false, lastAccessed: Date.now(), isLoading: !tab.url.startsWith('vesper://') }],
           activeTabId: tab.id,
+          activeWorkspaceId: tab.workspaceId,
           recentlyClosedTabs: rest,
           omnibarInput: tab.url.startsWith('vesper://') ? '' : tab.url,
         }));
@@ -309,11 +338,13 @@ export const useBrowserStore = create<BrowserStore>()(
       setActiveTab: (tabId) => {
         const tab = get().tabs.find(t => t.id === tabId);
         if (!tab) return;
+        if (get().activeTabId !== tabId) void captureTabPreview(get().activeTabId);
         set({
           activeTabId: tabId,
+          activeWorkspaceId: tab.workspaceId,
           omnibarInput: tab.url.startsWith('vesper://') ? '' : tab.url,
           activePane: 'left',
-          tabs: get().tabs.map(t => t.id === tabId ? { ...t, lastAccessed: Date.now() } : t),
+          tabs: get().tabs.map(t => t.id === tabId ? { ...t, deferred: false, sleeping: false, lastAccessed: Date.now() } : t),
         });
       },
 
@@ -337,7 +368,6 @@ export const useBrowserStore = create<BrowserStore>()(
         }));
         if (!url.startsWith('vesper://')) {
           navigateWebview(tabId, url);
-          get().addHistoryItem({ url, title: url, favicon: getFaviconUrl(url), visitedAt: Date.now() });
         }
       },
 
@@ -391,6 +421,19 @@ export const useBrowserStore = create<BrowserStore>()(
           tabs: s.tabs.map(t => t.id !== tabId ? t : { ...t, pinned: !t.pinned }),
         }));
       },
+
+      moveTab: (tabId, targetId) => set(state => {
+        const from = state.tabs.findIndex(tab => tab.id === tabId);
+        const to = state.tabs.findIndex(tab => tab.id === targetId);
+        if (from < 0 || to < 0 || from === to) return state;
+        const source = state.tabs[from];
+        const target = state.tabs[to];
+        if (source.workspaceId !== target.workspaceId || !!source.pinned !== !!target.pinned) return state;
+        const tabs = [...state.tabs];
+        tabs.splice(from, 1);
+        tabs.splice(to, 0, source);
+        return { tabs };
+      }),
 
       toggleMute: (tabId) => {
         const tab = get().tabs.find(t => t.id === tabId);
@@ -463,6 +506,16 @@ export const useBrowserStore = create<BrowserStore>()(
         set(s => ({ bookmarks: s.bookmarks.map(b => b.id === id ? { ...b, folderId } : b) }));
       },
 
+      reorderBookmark: (id, targetId) => set(state => {
+        const from = state.bookmarks.findIndex(item => item.id === id);
+        const to = state.bookmarks.findIndex(item => item.id === targetId);
+        if (from < 0 || to < 0 || from === to) return state;
+        const bookmarks = [...state.bookmarks];
+        const [item] = bookmarks.splice(from, 1);
+        bookmarks.splice(to, 0, item);
+        return { bookmarks };
+      }),
+
       removeBookmarkFolder: (id) => {
         set(s => ({
           bookmarkFolders: s.bookmarkFolders.filter(folder => folder.id !== id),
@@ -500,22 +553,19 @@ export const useBrowserStore = create<BrowserStore>()(
       },
 
       clearCompletedDownloads: () => {
-        set(s => ({ downloads: s.downloads.filter(d => d.state === 'progressing') }));
+        set(s => ({ downloads: s.downloads.filter(d => d.state === 'progressing' || d.state === 'paused') }));
       },
 
       pauseDownload: (id) => {
-        void pauseNativeDownload(id);
-        get().updateDownload(id, { state: 'cancelled' });
+        void pauseNativeDownload(id).then(() => get().updateDownload(id, { state: 'paused' })).catch(console.error);
       },
 
       resumeDownload: (id) => {
-        void resumeNativeDownload(id);
-        get().updateDownload(id, { state: 'progressing' });
+        void resumeNativeDownload(id).then(() => get().updateDownload(id, { state: 'progressing' })).catch(console.error);
       },
 
       cancelDownload: (id) => {
-        void cancelDownload(id);
-        get().updateDownload(id, { state: 'cancelled' });
+        void cancelDownload(id).then(() => get().removeDownload(id)).catch(console.error);
       },
 
       setShieldLevel: (shieldLevel) => {
@@ -526,12 +576,11 @@ export const useBrowserStore = create<BrowserStore>()(
         set(s => ({ shieldStats: { ...s.shieldStats, enabled: !s.shieldStats.enabled } }));
       },
 
-      incrementShieldStats: (trackers = 0, ads = 0) => {
+      incrementShieldStats: (blockedRequests = 0) => {
         set(s => ({
           shieldStats: {
             ...s.shieldStats,
-            trackersBlocked: s.shieldStats.trackersBlocked + trackers,
-            adsBlocked: s.shieldStats.adsBlocked + ads,
+            blockedRequests: s.shieldStats.blockedRequests + blockedRequests,
           },
         }));
       },
@@ -549,12 +598,40 @@ export const useBrowserStore = create<BrowserStore>()(
           get().createTab('vesper://newtab', workspaceId);
           return;
         }
-        set({
-          activeWorkspaceId: workspaceId,
-          activeTabId: wsTabs[0].id,
-          omnibarInput: wsTabs[0].url.startsWith('vesper://') ? '' : wsTabs[0].url,
-        });
+        get().setActiveTab(wsTabs[0].id);
       },
+
+      addQuickLink: (name, rawUrl) => {
+        const cleanName = name.trim().replace(/\s+/g, ' ').slice(0, 32);
+        let url: URL;
+        try { url = new URL(rawUrl); } catch { return null; }
+        if (!cleanName || !['http:', 'https:'].includes(url.protocol) || get().pinnedApps.some(app => app.url === url.href)) return null;
+        const id = `quick-${generateId()}`;
+        const domain = url.hostname.replace(/^www\./, '');
+        set(state => ({ pinnedApps: [...state.pinnedApps, { id, name: cleanName, url: url.href, domain }] }));
+        return id;
+      },
+
+      updateQuickLink: (id, name, rawUrl) => {
+        const cleanName = name.trim().replace(/\s+/g, ' ').slice(0, 32);
+        let url: URL;
+        try { url = new URL(rawUrl); } catch { return false; }
+        const links = get().pinnedApps;
+        if (!cleanName || !['http:', 'https:'].includes(url.protocol) || links.some(app => app.id !== id && app.url === url.href)) return false;
+        set(state => ({ pinnedApps: state.pinnedApps.map(app => app.id === id ? { ...app, name: cleanName, url: url.href, domain: url.hostname.replace(/^www\./, '') } : app) }));
+        return true;
+      },
+
+      removeQuickLink: (id) => set(state => ({ pinnedApps: state.pinnedApps.filter(app => app.id !== id) })),
+
+      moveQuickLink: (id, direction) => set(state => {
+        const index = state.pinnedApps.findIndex(app => app.id === id);
+        const target = index + direction;
+        if (index < 0 || target < 0 || target >= state.pinnedApps.length) return state;
+        const pinnedApps = [...state.pinnedApps];
+        [pinnedApps[index], pinnedApps[target]] = [pinnedApps[target], pinnedApps[index]];
+        return { pinnedApps };
+      }),
 
       addHistoryItem: (item) => {
         const entry: HistoryItem = { id: generateId(), ...item };
@@ -570,7 +647,7 @@ export const useBrowserStore = create<BrowserStore>()(
       updateSettings: (partial) => set(s => ({ settings: { ...s.settings, ...partial } })),
       setOmnibarInput: (val) => set({ omnibarInput: val }),
       setIsOmnibarFocused: (focused) => set({ isOmnibarFocused: focused }),
-      setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+      setCommandPaletteOpen: (open, tabsOnly = false) => set({ commandPaletteOpen: open, commandPaletteTabsOnly: tabsOnly }),
       setDownloadsDrawerOpen: (open) => set({ downloadsDrawerOpen: open }),
       setSettingsModalOpen: (open) => set({ settingsModalOpen: open }),
       setCertificateModalOpen: (open) => set({ certificateModalOpen: open }),
@@ -578,9 +655,12 @@ export const useBrowserStore = create<BrowserStore>()(
       setFindQuery: (findQuery) => set({ findQuery }),
       toggleOfflineForced: () => set(s => ({ isOfflineForced: !s.isOfflineForced })),
       ensureActiveTab: () => {
-        const { tabs, activeWorkspaceId } = get();
+        const { tabs, activeWorkspaceId, activeTabId } = get();
         if (tabs.length === 0) {
           get().createTab('vesper://newtab', activeWorkspaceId);
+        } else if (!tabs.some(tab => tab.id === activeTabId)) {
+          const next = tabs.find(tab => tab.workspaceId === activeWorkspaceId) ?? tabs[0];
+          get().setActiveTab(next.id);
         }
       },
       createProfile: (name) => {
@@ -663,8 +743,15 @@ export const useBrowserStore = create<BrowserStore>()(
         sidebarCollapsed: s.sidebarCollapsed,
       }),
       onRehydrateStorage: () => (state) => {
+        // Zustand can hydrate while this store is still being constructed.
+        // Wait until the store exists before persisting the migrated state.
+        queueMicrotask(() => {
+        // Older Vesper versions persisted cancelled downloads as paused entries.
+        // Discard that legacy list once, including entries in other profiles.
+        const needsDownloadMigration = !localStorage.getItem('vesper_download_history_v3');
         if (!state) {
           useBrowserStore.setState({ hydrated: true });
+          localStorage.setItem('vesper_download_history_v3', '1');
           return;
         }
         const onboardingDone = typeof window !== 'undefined' && localStorage.getItem('vesper_onboarding_done');
@@ -672,9 +759,56 @@ export const useBrowserStore = create<BrowserStore>()(
           state.tabs = [];
           state.activeTabId = '';
         } else {
-          state.tabs = state.tabs.map(t => ({ ...t, isLoading: false, crashed: false }));
+          state.tabs = state.tabs.map(t => ({
+            ...t, isLoading: false, crashed: false,
+            deferred: t.id !== state.activeTabId && /^https?:\/\//i.test(t.url),
+          }));
         }
-        useBrowserStore.setState({ hydrated: true });
+        state.settings = {
+          ...useBrowserStore.getState().settings,
+          ...state.settings,
+          sidebarMaterial: state.settings.sidebarMaterial ?? 'vesper-plum',
+          sidebarColor: state.settings.sidebarColor ?? (state.settings.sidebarMaterial === 'original-slate' ? '#555865' : '#2e223e'),
+          windowColor: state.settings.windowColor ?? '',
+          adaptiveWindow: state.settings.adaptiveWindow ?? !state.settings.windowColor,
+          colorHarmony: state.settings.colorHarmony === 75 ? 0 : state.settings.colorHarmony ?? 0,
+          sidebarLayout: state.settings.sidebarLayout ?? 'classic',
+          accentColor: state.settings.accentColor ?? '#bd86ff',
+          sidebarOpacity: state.settings.sidebarOpacity ?? 72,
+          grainStrength: state.settings.grainStrength ?? 30,
+          cornerRadius: state.settings.cornerRadius ?? 10,
+          uiDensity: state.settings.uiDensity ?? 'comfortable',
+          showNewTabLogo: state.settings.showNewTabLogo ?? true,
+          showNewTabTagline: state.settings.showNewTabTagline ?? true,
+          showPrivacyStatus: state.settings.showPrivacyStatus ?? true,
+        };
+        const legacyShieldStats = state.shieldStats as (ShieldStats & {
+          trackersBlocked?: number;
+          adsBlocked?: number;
+        }) | undefined;
+        const legacyTotal = (legacyShieldStats?.trackersBlocked ?? 0) + (legacyShieldStats?.adsBlocked ?? 0);
+        state.shieldStats = {
+          blockedRequests: Math.max(0, Number(legacyShieldStats?.blockedRequests ?? legacyTotal) || 0),
+          shieldLevel: legacyShieldStats?.shieldLevel === 'Balanced' || legacyShieldStats?.shieldLevel === 'Permissive'
+            ? legacyShieldStats.shieldLevel : 'Strict',
+          enabled: legacyShieldStats?.enabled !== false,
+        };
+        const freshInstallId = window.electronAPI?.setup?.freshInstallId;
+        const freshInstall = Boolean(freshInstallId &&
+          localStorage.getItem('vesper_downloads_reset_install') !== freshInstallId);
+        const clearDownloadHistory = needsDownloadMigration || freshInstall;
+        if (freshInstall) localStorage.setItem('vesper_downloads_reset_install', freshInstallId!);
+        const restoreDownloads = (items: DownloadItem[]): DownloadItem[] => clearDownloadHistory ? [] :
+          items.filter(item => item.state !== 'cancelled').map(item => item.state === 'progressing' || item.state === 'paused'
+            ? { ...item, state: 'interrupted' } : item);
+        state.downloads = restoreDownloads(state.downloads);
+        state.profileSnapshots = Object.fromEntries(Object.entries(state.profileSnapshots).map(([profileId, snapshot]) => [
+          profileId,
+          { ...snapshot, downloads: restoreDownloads(snapshot.downloads) },
+        ]));
+        useBrowserStore.setState({ ...state, hydrated: true });
+        if (needsDownloadMigration) localStorage.setItem('vesper_download_history_v3', '1');
+        });
       },
     },
   ),

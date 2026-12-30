@@ -2,13 +2,26 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Search, ChevronUp, ChevronDown, X } from 'lucide-react';
 import { useBrowserStore } from '../../store/browserStore';
 import { findInWebview, onFoundInPage, stopFindInWebview } from '../../lib/webviewRegistry';
+import { isRustShell } from '../../lib/rustShell';
+import { listen } from '@tauri-apps/api/event';
 
 export const FindInPage: React.FC = () => {
   const { findInPageOpen, setFindInPageOpen, findQuery, setFindQuery, activeTabId, splitTabId, activePane } = useBrowserStore();
   const [matchCount, setMatchCount] = useState(0);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [nativeFound, setNativeFound] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const tabId = activePane === 'left' ? activeTabId : splitTabId || activeTabId;
+
+  useEffect(() => {
+    if (!isRustShell() || !findInPageOpen) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen<{ tabId: string; found: boolean }>('native-tab-find', ({ payload }) => {
+      if (payload.tabId === tabId) setNativeFound(payload.found);
+    }).then(fn => { if (disposed) fn(); else unlisten = fn; }).catch(console.error);
+    return () => { disposed = true; unlisten?.(); };
+  }, [findInPageOpen, tabId]);
 
   useEffect(() => {
     if (findInPageOpen) {
@@ -74,7 +87,7 @@ export const FindInPage: React.FC = () => {
       />
 
       <span className="text-[10px] text-zinc-400 font-mono px-1">
-        {matchCount > 0 ? `${currentIndex}/${matchCount}` : '0/0'}
+        {isRustShell() ? (findQuery ? (nativeFound ? 'Found' : 'No match') : '') : (matchCount > 0 ? `${currentIndex}/${matchCount}` : '0/0')}
       </span>
 
       <div className="flex items-center gap-0.5 border-l border-zinc-800 pl-1">

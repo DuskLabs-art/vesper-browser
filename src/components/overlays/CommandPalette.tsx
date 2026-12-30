@@ -2,10 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Search } from 'lucide-react';
 import { useBrowserStore } from '../../store/browserStore';
 import type { CommandItem } from '../../types/browser';
+import { isElectron } from '../../lib/electronBridge';
 
 export const CommandPalette: React.FC = () => {
   const {
     commandPaletteOpen,
+    commandPaletteTabsOnly,
     setCommandPaletteOpen,
     tabs,
     workspaces,
@@ -33,9 +35,10 @@ export const CommandPalette: React.FC = () => {
     if (commandPaletteOpen) {
       setSearch('');
       setSelectedIndex(0);
+      setSelectedFilter(commandPaletteTabsOnly ? 'Tabs' : 'All');
       setTimeout(() => inputRef.current?.focus(), 50);
     }
-  }, [commandPaletteOpen]);
+  }, [commandPaletteOpen, commandPaletteTabsOnly]);
 
   if (!commandPaletteOpen) return null;
 
@@ -54,6 +57,14 @@ export const CommandPalette: React.FC = () => {
     })),
 
     // Workspaces
+    ...(isElectron() ? [
+      { id: 'desktop-tools', title: 'Open browser tools', category: 'Actions' as const,
+        action: () => { setCommandPaletteOpen(false); window.dispatchEvent(new Event('vesper:tools')); } },
+      { id: 'desktop-reader', title: 'Open reader mode', category: 'Actions' as const,
+        action: () => { setCommandPaletteOpen(false); window.dispatchEvent(new Event('vesper:reader')); } },
+      { id: 'desktop-reopen', title: 'Reopen closed tab', category: 'Actions' as const,
+        action: () => { useBrowserStore.getState().reopenClosedTab(); setCommandPaletteOpen(false); } },
+    ] : []),
     ...workspaces.map((ws) => ({
       id: `ws-${ws.id}`,
       title: `Switch to Workspace: ${ws.name}`,
@@ -199,7 +210,9 @@ export const CommandPalette: React.FC = () => {
     if (selectedFilter !== 'All' && cmd.category !== selectedFilter) return false;
     if (!search.trim()) return true;
     const q = search.toLowerCase();
-    return cmd.title.toLowerCase().includes(q) || cmd.category.toLowerCase().includes(q);
+    return cmd.title.toLowerCase().includes(q) || cmd.category.toLowerCase().includes(q) ||
+      ('subtitle' in cmd && typeof cmd.subtitle === 'string' && cmd.subtitle.toLowerCase().includes(q)) ||
+      (cmd.category === 'Tabs' && tabs.some(t => `tab-${t.id}` === cmd.id && t.url.toLowerCase().includes(q)));
   });
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -225,7 +238,7 @@ export const CommandPalette: React.FC = () => {
       onClick={() => setCommandPaletteOpen(false)}
     >
       <div
-        className="w-[580px] bg-[#131316] border border-[#27272a] rounded-xl shadow-2xl overflow-hidden flex flex-col text-zinc-200 animate-in zoom-in-95 duration-150"
+        className="command-palette-panel w-[580px] bg-[#131316] border border-[#27272a] rounded-xl shadow-2xl overflow-hidden flex flex-col text-zinc-200"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
@@ -282,7 +295,8 @@ export const CommandPalette: React.FC = () => {
                   key={cmd.id}
                   onClick={() => cmd.action()}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer transition-all duration-100 ${
+                  style={{ '--row-index': Math.min(idx, 6) } as React.CSSProperties}
+                  className={`command-result flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer transition-all duration-100 ${
                     isSelected
                       ? 'bg-purple-600/20 text-zinc-100 border border-purple-500/40'
                       : 'text-zinc-300 hover:bg-zinc-800/50 border border-transparent'

@@ -12,7 +12,8 @@ function formatWhen(ts: number): string {
 }
 
 export const BookmarksPage: React.FC<{ tabId: string }> = ({ tabId }) => {
-  const { bookmarks, bookmarkFolders, removeBookmark, createBookmarkFolder, moveBookmark, removeBookmarkFolder, navigateTab } = useBrowserStore();
+  const { bookmarks, bookmarkFolders, removeBookmark, createBookmarkFolder, moveBookmark, reorderBookmark, removeBookmarkFolder, navigateTab } = useBrowserStore();
+  const [draggedBookmark, setDraggedBookmark] = React.useState<string | null>(null);
   const [q, setQ] = useState('');
   const [selectedFolderId, setSelectedFolderId] = useState<string>('all');
   const [folderName, setFolderName] = useState('');
@@ -78,7 +79,14 @@ export const BookmarksPage: React.FC<{ tabId: string }> = ({ tabId }) => {
       ) : (
         <ul className="space-y-1">
           {items.map(item => (
-            <li key={item.id}>
+            <li key={item.id} className={draggedBookmark === item.id ? 'bookmark-dragging' : ''} draggable onDragStart={() => setDraggedBookmark(item.id)}
+              onDragEnd={() => setDraggedBookmark(null)}
+              onDragOver={event => { if (draggedBookmark) event.preventDefault(); }}
+              onDrop={event => {
+                event.preventDefault();
+                if (draggedBookmark) reorderBookmark(draggedBookmark, item.id);
+                setDraggedBookmark(null);
+              }}>
               <Row
                 favicon={item.favicon}
                 title={item.title}

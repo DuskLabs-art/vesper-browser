@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { ArrowRight, ArrowLeft, Check, Shield, Lock, Minus, Square, X, UserRound } from 'lucide-react';
 import { useBrowserStore } from '../../store/browserStore';
+import type { BrowserSettings } from '../../types/browser';
 import { MagneticButton } from '../chrome/MagneticButton';
 import {
   listImportBrowsers,
@@ -13,10 +14,11 @@ import {
   toggleMaximizeWindow,
   closeWindow,
   activateBrowserProfile,
+  setVesperAsDefaultBrowser,
 } from '../../lib/electronBridge';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-type Screen = 'cinematic' | 'search' | 'import' | 'sync' | 'ready';
+type Screen = 'cinematic' | 'search' | 'import' | 'sync' | 'appearance' | 'ready';
 type SearchEngine = 'duckduckgo' | 'google' | 'brave';
 type ImportBrowser = 'chrome' | 'arc' | 'brave' | 'edge';
 
@@ -668,6 +670,7 @@ const SetupNav: React.FC<{ step: Screen }> = ({ step }) => {
     { id: 'search', label: 'Search Engine' },
     { id: 'import', label: 'Import Data' },
     { id: 'sync', label: 'Data & privacy' },
+    { id: 'appearance', label: 'Appearance' },
     { id: 'ready', label: 'Launch' },
   ];
   const idx = steps.findIndex(s => s.id === step);
@@ -765,7 +768,7 @@ const SearchEngineStep: React.FC<{ selected: SearchEngine; onSelect: (s: SearchE
   return (
     <div className="stitch-stage">
       <div className="stitch-window stitch-window--search">
-        <div className="stitch-titlebar"><span className="stitch-brand"><img src="./vesper-planet-purple.png" alt="" /> Vesper Browser Setup</span><span>STEP 1 OF 4</span></div>
+        <div className="stitch-titlebar"><span className="stitch-brand"><img src="./vesper-planet-purple.png" alt="" /> Vesper Browser Setup</span><span>STEP 1 OF 5</span></div>
         <section className="stitch-sidebar">
           <button className="stitch-back" onClick={onBack}><ArrowLeft size={18} /> Back</button>
           <div>
@@ -1033,7 +1036,7 @@ const ImportDataStep: React.FC<{ onNext: () => void; onBack: () => void }> = ({ 
   return (
     <div className="stitch-stage">
       <div className="stitch-window stitch-window--search">
-        <div className="stitch-titlebar"><span className="stitch-brand"><img src="./vesper-planet-purple.png" alt="" /> Vesper Browser Setup</span><span>STEP 2 OF 4</span></div>
+        <div className="stitch-titlebar"><span className="stitch-brand"><img src="./vesper-planet-purple.png" alt="" /> Vesper Browser Setup</span><span>STEP 2 OF 5</span></div>
         <section className="stitch-sidebar">
           <button className="stitch-back" onClick={onBack}><ArrowLeft size={18} /> Back</button>
           <div><p className="stitch-kicker">DATA MIGRATION</p><h1>Bring your browser with you.</h1><p>Import bookmarks and recent browsing history directly from a local browser profile.</p></div>
@@ -1196,7 +1199,7 @@ const ImportDataStep: React.FC<{ onNext: () => void; onBack: () => void }> = ({ 
           {/* Security note */}
           <div className="flex items-center gap-4 p-5 rounded-xl mb-6" style={{ backgroundColor: 'rgba(15,15,21,0.7)', border: '1px solid #1e1a2b', backdropFilter: 'blur(8px)' }}>
             <Shield className="w-6 h-6 shrink-0" style={{ color: '#8b5cf6' }} />
-            <p className="text-[14px] leading-relaxed" style={{ color: '#9b94ab', fontFamily: 'system-ui, -apple-system, sans-serif' }}>Imports are read locally from browser bookmark files. Passwords are never read or copied by Vesper.</p>
+            <p className="text-[14px] leading-relaxed" style={{ color: '#9b94ab', fontFamily: 'system-ui, -apple-system, sans-serif' }}>Bookmarks and history are imported locally. Passwords are not imported; Vesper only saves sign-ins when you choose “Save password”.</p>
           </div>
 
           <button className="w-full text-center text-[15px] transition-colors py-3" style={{ color: '#6e6880', fontFamily: 'system-ui, -apple-system, sans-serif' }} onClick={onNext}>
@@ -1226,96 +1229,151 @@ const ImportDataStep: React.FC<{ onNext: () => void; onBack: () => void }> = ({ 
 };
 
 // ─── Screen 3: Local data ─────────────────────────────────────────────────────
-const CloudSyncStep: React.FC<{ onNext: (synced: boolean) => void; onBack: () => void }> = ({ onNext, onBack }) => {
+const CloudSyncStep: React.FC<{ onNext: (shieldEnabled: boolean) => void; onBack: () => void }> = ({ onNext, onBack }) => {
   const [visible, setVisible] = useState(false);
   const [shieldEnabled, setShieldEnabled] = useState(true);
   useEffect(() => { const t = setTimeout(() => setVisible(true), 50); return () => clearTimeout(t); }, []);
 
   return (
-    <div className="stitch-stage">
+    <div className="stitch-stage" style={{ opacity: visible ? 1 : 0, transform: visible ? 'translateY(0)' : 'translateY(12px)', transition: 'opacity 420ms ease, transform 420ms cubic-bezier(0.2,0.8,0.2,1)' }}>
       <div className="stitch-window stitch-window--shield">
         <section className="stitch-sidebar">
           <button className="stitch-back" onClick={onBack}><ArrowLeft size={18} /> Back</button>
-          <div><p className="stitch-kicker">PROTECTION SETUP</p><h1>Block ads and trackers?</h1><p>Vesper comes with built-in strict shield protection, blocking trackers, fingerprinting, and invasive ads for faster browsing.</p></div>
-          <div><button className="stitch-primary" onClick={() => onNext(false)}>Next <ArrowRight size={18} /></button><p className="stitch-step-note">STEP 3 OF 4 · You can modify this in Settings later</p></div>
+          <div><p className="stitch-kicker">PROTECTION SETUP</p><h1>Block ads and trackers?</h1><p>Vesper Shield uses Ghostery’s bundled filter rules to block matching ad and tracking requests before they load. It does not guarantee that every ad or tracker will be blocked.</p></div>
+          <div><button className="stitch-primary" onClick={() => onNext(shieldEnabled)}>Next <ArrowRight size={18} /></button><p className="stitch-step-note">STEP 3 OF 5 · You can modify this in Settings later</p></div>
         </section>
         <section className="stitch-shield-pane">
-          <button onClick={() => setShieldEnabled(true)} className={`stitch-shield-option ${shieldEnabled ? 'is-selected' : ''}`}><span className="stitch-radio" /><span><strong>YES, block ads &amp; trackers for me.</strong><em>RECOMMENDED</em><p>Stops scripts from profiling your web activity while reducing bandwidth usage.</p><small>✓ uBlock-grade engine &nbsp;&nbsp; ✓ Blocks malicious scripts &nbsp;&nbsp; ✓ Faster loads</small></span></button>
-          <button onClick={() => setShieldEnabled(false)} className={`stitch-shield-option ${!shieldEnabled ? 'is-selected' : ''}`}><span className="stitch-radio" /><span><strong>NO, standard protection.</strong><p>Allow non-intrusive ads and trackers to support websites by default.</p></span></button>
-          <div className="stitch-shield-status"><Shield size={20} /> <strong>Strict Local Shield</strong><span>•</span><span>Zero Telemetry Sent</span><code>Native protection</code></div>
+          <button onClick={() => setShieldEnabled(true)} className={`stitch-shield-option ${shieldEnabled ? 'is-selected' : ''}`}><span className="stitch-radio" /><span><strong>YES, block ads and known trackers.</strong><em>RECOMMENDED</em><p>Uses Ghostery’s bundled filter rules to stop matching requests before they load.</p><small>✓ Network filtering &nbsp;&nbsp; ✓ On-device counts</small></span></button>
+          <button onClick={() => setShieldEnabled(false)} className={`stitch-shield-option ${!shieldEnabled ? 'is-selected' : ''}`}><span className="stitch-radio" /><span><strong>NO, browse without blocking.</strong><p>Leave ads and tracking requests unfiltered. You can turn Shield on later in Settings.</p></span></button>
+          <div className="stitch-shield-status"><Shield size={20} /> <strong>Ghostery filter engine</strong><span>•</span><span>Rules cached on this device</span><code>Network protection</code></div>
         </section>
       </div>
     </div>
   );
 
+};
+
+const appearancePresets = [
+  { name: 'Slate Harmony', sidebarColor: '#555865', windowColor: '#242630', accentColor: '#b8c4dd' },
+  { name: 'Vesper Plum', sidebarColor: '#2e223e', windowColor: '#201629', accentColor: '#bd86ff' },
+  { name: 'Midnight Blue', sidebarColor: '#244258', windowColor: '#142330', accentColor: '#6bc5ff' },
+  { name: 'Graphite', sidebarColor: '#343943', windowColor: '#1c1e23', accentColor: '#c2c8d4' },
+] as const;
+
+const AppearanceStep: React.FC<{
+  settings: BrowserSettings;
+  onChange: (settings: Partial<BrowserSettings>) => void;
+  onNext: () => void;
+  onBack: () => void;
+}> = ({ settings, onChange, onNext, onBack }) => {
+  const previewWindow = settings.adaptiveWindow
+    ? `color-mix(in srgb, ${settings.sidebarColor} ${Math.round(settings.colorHarmony * .42)}%, #0e0f15)`
+    : settings.windowColor || '#100d17';
   return (
-    <div className="graphite-setup-screen fixed inset-0 z-[100] flex flex-col" style={{ backgroundColor: '#160426' }}>
-      <CinematicBackground sceneType="sync" />
-
-      <SetupNav step="sync" />
-
-      <main className="flex-1 flex flex-col items-center justify-center px-8 pt-24 pb-28 relative z-10">
-        <div style={{ opacity: visible ? 1 : 0, transform: visible ? 'translateY(0)' : 'translateY(20px)', transition: 'all 500ms cubic-bezier(0.34,1.56,0.64,1) 100ms' }}>
-          <div className="flex flex-col items-center text-center mb-12">
-            <div className="flex items-center gap-2.5 px-5 py-2.5 rounded-full mb-8" style={{ backgroundColor: 'rgba(26,23,33,0.8)', border: '1px solid #252132', backdropFilter: 'blur(8px)' }}>
-              <span className="w-2 h-2 rounded-full bg-[#8b5cf6] animate-pulse" />
-              <span className="text-[13px] tracking-widest uppercase font-medium" style={{ color: '#9b94ab', fontFamily: 'system-ui, -apple-system, sans-serif' }}>Step 03 / 04 • Local data</span>
-            </div>
-            <h1 className="text-[44px] font-bold tracking-tight mb-5" style={{ color: '#f1eff5', fontFamily: 'system-ui, -apple-system, sans-serif' }}>Stay on this device</h1>
-            <p className="text-[17px] max-w-lg leading-relaxed" style={{ color: '#9b94ab', fontFamily: 'system-ui, -apple-system, sans-serif' }}>Vesper profiles and browsing data stay on this device. There is no Vesper account or cloud sync yet. Website sign-in works normally inside browser tabs.</p>
-          </div>
-
-          <div className="w-full max-w-lg mx-auto rounded-2xl overflow-hidden" style={{ backgroundColor: 'rgba(20,17,29,0.62)', border: '1px solid rgba(202,184,229,0.16)', backdropFilter: 'blur(22px)' }}>
-            <div className="p-8">
-              <button
-                onClick={() => onNext(false)}
-                className="w-full flex items-center justify-between p-6 rounded-xl transition-all group"
-                style={{ backgroundColor: '#1a1721', border: '1px solid #252132' }}
-                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = '#3b3252'; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = '#252132'; }}
-              >
-                <div className="flex items-center gap-5">
-                  <div className="w-14 h-14 rounded-xl flex items-center justify-center" style={{ backgroundColor: '#27272a' }}>
-                    <Lock className="w-7 h-7" style={{ color: '#9b94ab' }} />
-                  </div>
-                  <div className="text-left">
-                    <p className="text-[17px] font-semibold" style={{ color: '#f1eff5', fontFamily: 'system-ui, -apple-system, sans-serif' }}>Continue</p>
-                    <p className="text-[14px] leading-relaxed" style={{ color: '#9b94ab', fontFamily: 'system-ui, -apple-system, sans-serif' }}>Keep all data 100% on your device. Zero telemetry, zero external servers, pure local privacy.</p>
-                    <div className="flex gap-2.5 mt-4">
-                      {['Local profile', 'No Vesper account'].map(tag => (
-                        <span key={tag} className="text-[13px] px-3 py-1.5 rounded font-medium" style={{ backgroundColor: '#1a1721', color: '#9b94ab', border: '1px solid #252132', fontFamily: 'system-ui, -apple-system, sans-serif' }}>{tag}</span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                <ArrowRight className="w-6 h-6 group-hover:translate-x-1 transition-transform shrink-0" style={{ color: '#9b94ab' }} />
-              </button>
-            </div>
-
-            <div className="mx-8 mb-8 px-6 py-5 rounded-xl flex items-center gap-4 text-[14px]" style={{ backgroundColor: 'rgba(15,15,21,0.7)', border: '1px solid #1e1a2b', backdropFilter: 'blur(8px)' }}>
-              <Shield className="w-6 h-6 shrink-0" style={{ color: '#8b5cf6' }} />
-              <span style={{ color: '#9b94ab', fontFamily: 'system-ui, -apple-system, sans-serif' }}>Tabs and bookmarks stay on this PC. Website logins happen on the site.</span>
-            </div>
-          </div>
+    <div className="stitch-stage appearance-stage">
+      <div className="appearance-setup">
+        <div className="appearance-heading">
+          <p className="stitch-kicker">STEP 4 OF 5</p>
+          <h1>Make Vesper yours.</h1>
+          <p>Pick a starting palette, then fine-tune the details in the live preview.</p>
         </div>
-      </main>
-
-      <SetupFooter onBack={onBack} onContinue={() => onNext(false)} />
+        <div className="appearance-columns">
+          <section className="appearance-controls" aria-label="Appearance settings">
+            <h2>Choose a palette</h2>
+            <p className="appearance-description">Start with a coordinated set of colors.</p>
+            <div className="appearance-presets">
+              <button type="button" onClick={() => onChange({ adaptiveWindow: true, windowColor: '', colorHarmony: 0 })} aria-pressed={settings.adaptiveWindow}>Adaptive Tint</button>
+              {appearancePresets.map(preset => <button type="button" key={preset.name}
+                aria-pressed={!settings.adaptiveWindow && settings.sidebarColor === preset.sidebarColor && settings.windowColor === preset.windowColor}
+                onClick={() => onChange({ sidebarColor: preset.sidebarColor, windowColor: preset.windowColor, accentColor: preset.accentColor, adaptiveWindow: false })}>
+                <span style={{ background: preset.sidebarColor }} />{preset.name}
+              </button>)}
+            </div>
+            <details className="appearance-details">
+            <summary>Custom colors and tint</summary>
+            <p className="appearance-description">Adjust individual surfaces and the accent.</p>
+            <div className="appearance-color-row">
+              <label>Sidebar <input type="color" value={settings.sidebarColor} onChange={e => onChange({ sidebarColor: e.target.value })} /></label>
+              <label>Window <input type="color" value={settings.windowColor || '#100d17'} onChange={e => onChange({ windowColor: e.target.value, adaptiveWindow: false })} /></label>
+              <label>Accent <input type="color" value={settings.accentColor} onChange={e => onChange({ accentColor: e.target.value })} /></label>
+            </div>
+            <label className="appearance-check"><input type="checkbox" checked={settings.adaptiveWindow} onChange={e => onChange({ adaptiveWindow: e.target.checked, windowColor: e.target.checked ? '' : '#100d17' })} /> Adaptive tint</label>
+            {settings.adaptiveWindow && <label className="appearance-range">Color harmony <span>{settings.colorHarmony}%</span>
+              <input type="range" min="0" max="100" value={settings.colorHarmony} onChange={e => onChange({ colorHarmony: Number(e.target.value) })} />
+            </label>}
+            </details>
+            <details className="appearance-details">
+            <summary>Sidebar and layout</summary>
+            <select aria-label="Sidebar finish" value={settings.sidebarMaterial} onChange={e => onChange({ sidebarMaterial: e.target.value as BrowserSettings['sidebarMaterial'] })}>
+              <option value="vesper-plum">Vesper Grain</option><option value="original-slate">Slate Grain</option>
+              <option value="clear-glass">Frosted Glass</option><option value="soft-gradient">Color Wash</option><option value="solid-color">Matte Color</option>
+            </select>
+            <label className="appearance-range">Grain <span>{settings.grainStrength}%</span>
+              <input type="range" min="0" max="100" value={settings.grainStrength} onChange={e => onChange({ grainStrength: Number(e.target.value), sidebarTexture: true })} />
+            </label>
+            <label className="appearance-range">Sidebar opacity <span>{settings.sidebarOpacity}%</span>
+              <input type="range" min="20" max="95" value={settings.sidebarOpacity} onChange={e => onChange({ sidebarOpacity: Number(e.target.value) })} />
+            </label>
+            <label className="appearance-range">Corner roundness <span>{settings.cornerRadius}px</span>
+              <input type="range" min="2" max="20" value={settings.cornerRadius} onChange={e => onChange({ cornerRadius: Number(e.target.value) })} />
+            </label>
+            <label className="appearance-range">Tab layout
+              <select value={settings.sidebarLayout} onChange={e => onChange({ sidebarLayout: e.target.value as BrowserSettings['sidebarLayout'] })}>
+                <option value="classic">Classic</option><option value="compact">Compact</option><option value="cards">Cards</option>
+              </select>
+            </label>
+            <label className="appearance-range">Interface density
+              <select value={settings.uiDensity} onChange={e => onChange({ uiDensity: e.target.value as BrowserSettings['uiDensity'] })}>
+                <option value="comfortable">Comfortable</option><option value="compact">Compact</option>
+              </select>
+            </label>
+            </details>
+            <details className="appearance-details">
+            <summary>New tab and motion</summary>
+            {([
+              ['showNewTabLogo', 'Planet logo'], ['showNewTabTagline', 'Tagline'],
+              ['showPrivacyStatus', 'Privacy status'], ['showQuickLinks', 'Quick links'],
+              ['showRecentlyVisited', 'Recently visited'], ['reduceMotion', 'Reduce motion'],
+            ] as const).map(([key, label]) => <label key={key} className="appearance-check">
+              <input type="checkbox" checked={settings[key]} onChange={e => onChange({ [key]: e.target.checked })} /> {label}
+            </label>)}
+            </details>
+          </section>
+          <section className="appearance-preview" aria-label="Appearance preview">
+            <h2>Live preview</h2>
+            <p className="appearance-description">Your changes appear here immediately.</p>
+            <div className="appearance-preview-window" style={{ background: settings.sidebarColor, borderRadius: settings.cornerRadius }}>
+              <div className="appearance-preview-sidebar"><strong>Vesper</strong><span>＋ New tab</span><span className="preview-tab" style={{ borderColor: settings.accentColor }}>◉ New Tab</span></div>
+              <div className="appearance-preview-main">
+                <div className="appearance-preview-toolbar">‹ &nbsp; › &nbsp; ⟳ &nbsp; <span>vesper://newtab</span></div>
+                <div className="appearance-preview-page" style={{ background: previewWindow, borderRadius: settings.cornerRadius }}>{settings.showNewTabLogo !== false && <img src="./vesper-planet-mono.png" alt="" />}<span style={{ borderColor: settings.accentColor }}>Search the web</span></div>
+              </div>
+            </div>
+            <p>Changes are saved when you finish setup. You can adjust them later in Customize.</p>
+          </section>
+        </div>
+        <div className="appearance-actions">
+          <button type="button" className="stitch-back" onClick={onBack}><ArrowLeft size={18} /> Back</button>
+          <button type="button" className="stitch-primary" onClick={onNext}>Continue <ArrowRight size={18} /></button>
+        </div>
+      </div>
     </div>
   );
 };
 
-// ─── Screen 4: Ready to Launch ────────────────────────────────────────────────
+// ─── Ready to Launch ──────────────────────────────────────────────────────────
 const ReadyStep: React.FC<{ searchEngine: SearchEngine; onLaunch: (profileId: string) => void; onBack: () => void }> = ({ searchEngine, onLaunch, onBack }) => {
   const [setDefault, setSetDefault] = useState(false);
+  const [launchError, setLaunchError] = useState('');
   const [visible, setVisible] = useState(false);
   const { activeProfileId } = useBrowserStore();
   const launch = async () => {
     try {
       await activateBrowserProfile(activeProfileId);
+      if (setDefault) await setVesperAsDefaultBrowser();
       onLaunch(activeProfileId);
     } catch (error) {
-      console.error('Could not activate the selected setup profile.', error);
+      setLaunchError(error instanceof Error ? error.message : 'Could not finish browser setup.');
     }
   };
   useEffect(() => { const t = setTimeout(() => setVisible(true), 50); return () => clearTimeout(t); }, []);
@@ -1332,11 +1390,17 @@ const ReadyStep: React.FC<{ searchEngine: SearchEngine; onLaunch: (profileId: st
 
   return (
     <div className="stitch-finale">
-      <div className="stitch-finale__top"><span>● VESPER CORE</span><span>STEP 4 OF 4 &nbsp; • &nbsp; Setup Complete — All Set</span></div>
+      <div className="stitch-finale__top"><span>● VESPER CORE</span><span>STEP 5 OF 5 &nbsp; • &nbsp; Setup Complete — All Set</span></div>
       <main>
         <img src="./vesper-planet-purple.png" alt="Vesper" />
         <h1>We're glad you chose us!</h1><h2>Enjoy our browser.</h2>
         <p><strong>We care about your privacy.</strong> Designed from the ground up with zero telemetry, tracker neutralization, and total ownership over your data.</p>
+        <label className="stitch-default-browser">
+          <input type="checkbox" checked={setDefault} onChange={event => setSetDefault(event.target.checked)} />
+          <span>Make Vesper my default browser</span>
+          <small>Windows will ask you to confirm in Default apps.</small>
+        </label>
+        {launchError && <p role="alert" className="stitch-launch-error">{launchError}</p>}
         <button onClick={() => void launch()}>Start Browsing <ArrowRight size={19} /></button>
         <small>Your private browsing session is ready to launch</small>
       </main>
@@ -1448,21 +1512,57 @@ const ReadyStep: React.FC<{ searchEngine: SearchEngine; onLaunch: (profileId: st
 export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) => {
   const { updateSettings, createTab } = useBrowserStore();
   const [screen, setScreen] = useState<Screen>('cinematic');
-  const [searchEngine, setSearchEngine] = useState<SearchEngine>('duckduckgo');
+  const [searchEngine, setSearchEngine] = useState<SearchEngine>(() =>
+    useBrowserStore.getState().settings.defaultSearchEngine || 'duckduckgo'
+  );
+  const [appearance, setAppearance] = useState<BrowserSettings>(() => ({ ...useBrowserStore.getState().settings }));
+  const [shieldChoice, setShieldChoice] = useState(true);
 
 
   const finish = (profileId: string = useBrowserStore.getState().activeProfileId) => {
     const store = useBrowserStore.getState();
     if (store.activeProfileId !== profileId) store.switchProfile(profileId);
-    updateSettings({ defaultSearchEngine: searchEngine });
-    localStorage.setItem('vesper_onboarding_done', '1');
-    useBrowserStore.setState({
-      tabs: [],
-      activeTabId: '',
-      splitTabId: null,
-      recentlyClosedTabs: [],
+    updateSettings({
+      defaultSearchEngine: searchEngine,
+      sidebarMaterial: appearance.sidebarMaterial,
+      sidebarColor: appearance.sidebarColor,
+      sidebarLayout: appearance.sidebarLayout,
+      sidebarTexture: appearance.sidebarTexture,
+      sidebarOpacity: appearance.sidebarOpacity,
+      grainStrength: appearance.grainStrength,
+      cornerRadius: appearance.cornerRadius,
+      accentColor: appearance.accentColor,
+      windowColor: appearance.windowColor,
+      adaptiveWindow: appearance.adaptiveWindow,
+      colorHarmony: appearance.colorHarmony,
+      uiDensity: appearance.uiDensity,
+      showNewTabLogo: appearance.showNewTabLogo,
+      showNewTabTagline: appearance.showNewTabTagline,
+      showPrivacyStatus: appearance.showPrivacyStatus,
+      showQuickLinks: appearance.showQuickLinks,
+      showRecentlyVisited: appearance.showRecentlyVisited,
+      reduceMotion: appearance.reduceMotion,
     });
-    createTab('vesper://newtab');
+    useBrowserStore.setState(current => ({
+      shieldStats: {
+        ...current.shieldStats,
+        enabled: shieldChoice,
+        shieldLevel: shieldChoice ? 'Strict' : 'Permissive',
+      },
+    }));
+    const firstSetup = !localStorage.getItem('vesper_onboarding_done');
+    localStorage.setItem('vesper_onboarding_done', '1');
+    const version = window.electronAPI?.setup?.version;
+    if (version) localStorage.setItem('vesper_setup_version', version);
+    if (firstSetup) {
+      useBrowserStore.setState({
+        tabs: [],
+        activeTabId: '',
+        splitTabId: null,
+        recentlyClosedTabs: [],
+      });
+      createTab('vesper://newtab');
+    }
     onComplete();
   };
 
@@ -1490,15 +1590,23 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
       )}
       {screen === 'sync' && (
         <CloudSyncStep
-          onNext={() => setScreen('ready')}
+          onNext={enabled => { setShieldChoice(enabled); setScreen('appearance'); }}
           onBack={() => setScreen('import')}
+        />
+      )}
+      {screen === 'appearance' && (
+        <AppearanceStep
+          settings={appearance}
+          onChange={changes => setAppearance(current => ({ ...current, ...changes }))}
+          onNext={() => setScreen('ready')}
+          onBack={() => setScreen('sync')}
         />
       )}
       {screen === 'ready' && (
         <ReadyStep
           searchEngine={searchEngine}
           onLaunch={finish}
-          onBack={() => setScreen('sync')}
+          onBack={() => setScreen('appearance')}
         />
       )}
     </>

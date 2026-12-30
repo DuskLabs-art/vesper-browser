@@ -1,7 +1,7 @@
 {
   "name": "vesper-browser",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.7",
   "description": "Vesper, a local-first desktop browser",
   "author": "Delta",
   "engines": {
@@ -10,14 +10,18 @@
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "electron:compile": "tsc -p tsconfig.electron.json",
     "electron:dev": "npm run electron:compile && concurrently -k \"vite\" \"wait-on http://localhost:5173 && cross-env NODE_ENV=development electron .\"",
+    "electron:preview-confirmation": "npm run electron:compile && concurrently -k \"vite\" \"wait-on http://localhost:5173 && cross-env NODE_ENV=development electron . --preview-confirmation\"",
     "electron:start": "npm run build && npm run electron:compile && cross-env NODE_ENV=production electron .",
     "desktop": "npm run electron:compile && cross-env NODE_ENV=development electron .",
     "prepare:icon": "node scripts/create-icon.mjs",
     "dist:win": "npm run prepare:icon && npm run build && npm run electron:compile && electron-builder --win --publish never",
+    "dist:mac": "npm run build && npm run electron:compile && electron-builder --mac --arm64 --x64 --publish never",
     "test": "tsx --test tests/**/*.test.ts",
     "verify": "npm run test && npm run build && npm run electron:compile && node scripts/release-check.mjs"
   },
@@ -59,7 +63,16 @@
         }
       ]
     },
+    "mac": {
+      "icon": "build/icon.icns",
+      "category": "public.app-category.utilities",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
     "nsis": {
+      "include": "build/installer.nsh",
       "artifactName": "${productName}-Setup-${version}.${ext}",
       "oneClick": true,
       "createDesktopShortcut": true,
@@ -69,33 +82,42 @@
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
+    "@tauri-apps/api": "~2.12.0",
     "@types/sql.js": "^1.4.11",
     "@types/three": "^0.187.0",
     "cross-fetch": "^4.1.0",
     "electron-updater": "^6.8.11",
-    "extract-zip": "^2.0.1",
     "lucide-react": "^1.70.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sql.js": "^1.16.0",
     "three": "^0.187.0",
+    "yauzl": "^3.4.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "~2.12.0",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/yauzl": "^3.4.0",
     "@vitejs/plugin-react": "^6.1.2",
     "concurrently": "^9.0.0",
     "cross-env": "^7.0.3",
     "electron": "^45.8.1",
-    "electron-builder": "^25.0.0",
+    "electron-builder": "^26.18.0",
     "oxlint": "^1.90.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "~7.0.2",
     "vite": "^8.3.6",
     "wait-on": "^8.0.0"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    },
+    "tar": "8.2.3"
   }
 }

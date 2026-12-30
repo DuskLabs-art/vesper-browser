@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/DuskLabs-art/vesper-browser/releases/latest">Download Vesper for Windows</a> ·
-  <a href="https://github.com/DuskLabs-art/vesper-browser/releases/tag/v0.4.0">What's new in 0.4.0</a> ·
+  <a href="https://github.com/DuskLabs-art/vesper-browser/blob/main/CHANGELOG.md">Changelog</a> ·
   <a href="https://github.com/DuskLabs-art/vesper-browser/issues/new?template=bug_report.yml">Report a problem</a>
 </p>
 
@@ -18,8 +18,11 @@ Vesper is a local-first Electron browser for Windows with separate browser profi
 
 Download the current Windows release from [GitHub Releases](https://github.com/DuskLabs-art/vesper-browser/releases/latest):
 
-- `Vesper-Setup-0.4.0.exe` — standard Windows installer.
-- `Vesper.0.4.0.exe` — portable build; run it without installing.
+- `Vesper-Setup-<version>.exe` — standard Windows installer.
+- `Vesper <version>.exe` — portable build; run it without installing.
+
+For a matching release, compare the installer against `SHA256SUMS.txt`.
+See [release verification](docs/release-security.md) for instructions.
 
 The installer is currently unsigned. Windows may show a reputation warning until the project has a code-signing certificate.
 
@@ -81,6 +84,10 @@ npm run dist:win
 `dist:win` regenerates the Windows `.ico` file from the versioned Vesper planet asset before packaging, so the installer and executable use Vesper branding.
 
 The GitHub Releases channel is configured for `DuskLabs-art/vesper-browser`. Installed builds check stable releases after launch.
+
+Windows release preparation, SHA-256 verification, and GitHub provenance
+details are in [the release security guide](docs/release-security.md).
+The current GitHub installer is unsigned and may trigger SmartScreen.
 
 ## Keyboard shortcuts
 

@@ -18,6 +18,7 @@ export const CertificateModal: React.FC = () => {
   }
 
   const isVesperInternal = currentTab.url.startsWith('vesper://');
+  const isHttps = currentTab.url.startsWith('https://');
 
   return (
     <div
@@ -54,9 +55,9 @@ export const CertificateModal: React.FC = () => {
           <div className="flex items-start gap-2 p-2 rounded-lg bg-zinc-900/60 border border-zinc-800/80">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <span className="font-medium text-zinc-200">Connection is Private & Encrypted</span>
+              <span className="font-medium text-zinc-200">{isVesperInternal ? 'Vesper internal page' : isHttps ? 'HTTPS connection is encrypted' : 'Connection is not encrypted'}</span>
               <p className="text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
-                Information you send to this site (passwords, cookies) remains strictly private and cannot be intercepted.
+                {isVesperInternal ? 'This page is part of Vesper and does not send site credentials.' : isHttps ? 'HTTPS protects data in transit. Vesper saves a password only after you choose “Save password”.' : 'Avoid entering passwords here. This page does not encrypt data in transit.'}
               </p>
             </div>
           </div>
@@ -76,7 +77,7 @@ export const CertificateModal: React.FC = () => {
             </div>
             <div className="flex justify-between">
               <span className="text-zinc-500">Trackers Suppressed:</span>
-              <span className="text-emerald-400">{shieldStats.trackersBlocked} on this origin</span>
+              <span className="text-emerald-400">{shieldStats.blockedRequests} blocked total</span>
             </div>
           </div>
         </div>

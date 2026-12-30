@@ -1,21 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Shield, RefreshCw, Zap, Lock, Info, Check, UserRound, Puzzle, KeyRound, Plus, Trash2, ExternalLink } from 'lucide-react';
+import { X, Shield, RefreshCw, Zap, Lock, Info, Check, UserRound, Puzzle, KeyRound, Plus, Trash2, ExternalLink, Palette, Globe } from 'lucide-react';
 import { useBrowserStore } from '../../store/browserStore';
-import { activateBrowserProfile, checkForUpdates, chooseExtensionFolder, clearNativeSiteData, installBrowserExtension, installDownloadedUpdate, listBrowserExtensions, listSitePermissions, openBrowserExtension, removeBrowserExtension, selectDownloadPath, setSitePermission, subscribeUpdates, type BrowserExtension, type SitePermission, type SitePermissionRules, type UpdateStatus } from '../../lib/electronBridge';
+import { activateBrowserProfile, checkForUpdates, chooseExtensionFolder, clearNativeSiteData, clearSavedPasswords, getSavedPasswords, getShieldStatus, installBrowserExtension, installDownloadedUpdate, listBrowserExtensions, listSitePermissions, openBrowserExtension, refreshShieldFilters, removeBrowserExtension, removeSavedPassword, selectDownloadPath, setPasswordManagerEnabled, setSitePermission, setVesperAsDefaultBrowser, subscribeShieldStatus, subscribeUpdates, type BrowserExtension, type SavedPasswordSummary, type ShieldStatus, type SitePermission, type SitePermissionRules, type UpdateStatus } from '../../lib/electronBridge';
 import { SignInModal } from './SignInModal';
 import { checkPasskeyAuthenticator } from '../../lib/webviewRegistry';
 
-type Tab = 'shield' | 'sync' | 'performance' | 'privacy' | 'profiles' | 'extensions' | 'about';
+type Tab = 'browser' | 'shield' | 'sync' | 'performance' | 'customize' | 'privacy' | 'profiles' | 'passwords' | 'extensions' | 'about';
 
 const NAV_ITEMS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: 'browser', label: 'Default browser', icon: <Globe className="w-4 h-4" /> },
   { id: 'shield',      label: 'Vesper Shield',  icon: <Shield   className="w-4 h-4" /> },
   { id: 'sync',        label: 'This device',    icon: <RefreshCw className="w-4 h-4" /> },
   { id: 'performance', label: 'Performance',    icon: <Zap      className="w-4 h-4" /> },
+  { id: 'customize',   label: 'Customize',      icon: <Palette  className="w-4 h-4" /> },
   { id: 'privacy',     label: 'Data & Privacy', icon: <Lock     className="w-4 h-4" /> },
   { id: 'profiles',    label: 'Profiles',       icon: <UserRound className="w-4 h-4" /> },
+  { id: 'passwords',   label: 'Passwords',      icon: <KeyRound className="w-4 h-4" /> },
   { id: 'extensions',  label: 'Extensions',     icon: <Puzzle   className="w-4 h-4" /> },
   { id: 'about',       label: 'About Vesper',   icon: <Info     className="w-4 h-4" /> },
 ];
+
+const WINDOW_PALETTES = [
+  { name: 'Slate Harmony', sidebar: '#555865', window: '#242630', accent: '#b8c4dd' },
+  { name: 'Vesper Plum', sidebar: '#2e223e', window: '#201629', accent: '#bd86ff' },
+  { name: 'Midnight Blue', sidebar: '#244258', window: '#142330', accent: '#6bc5ff' },
+  { name: 'Graphite', sidebar: '#343943', window: '#1c1e23', accent: '#c2c8d4' },
+] as const;
 
 export const SettingsModal: React.FC = () => {
   const {
@@ -28,7 +38,7 @@ export const SettingsModal: React.FC = () => {
     activeTabId,
   } = useBrowserStore();
 
-  const [activeTab, setActiveTab] = useState<Tab>('shield');
+  const [activeTab, setActiveTab] = useState<Tab>('browser');
   const [signInOpen, setSignInOpen] = useState(false);
   const [siteDataStatus, setSiteDataStatus] = useState('');
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | { state: 'idle' | 'development' }>({ state: 'idle' });
@@ -38,10 +48,24 @@ export const SettingsModal: React.FC = () => {
   const [featureStatus, setFeatureStatus] = useState('');
   const [profileName, setProfileName] = useState('');
   const [passkeyStatus, setPasskeyStatus] = useState('');
+  const [savedPasswords, setSavedPasswords] = useState<SavedPasswordSummary[]>([]);
+  const [passwordManagerEnabled, setPasswordManagerEnabledState] = useState(true);
+  const [passwordStatus, setPasswordStatus] = useState('');
+  const [defaultBrowserStatus, setDefaultBrowserStatus] = useState('');
+  const [shieldEngineStatus, setShieldEngineStatus] = useState<ShieldStatus | null>(null);
 
   useEffect(() => subscribeUpdates(setUpdateStatus), []);
+  useEffect(() => subscribeShieldStatus(setShieldEngineStatus), []);
+  useEffect(() => {
+    if (!settingsModalOpen || activeTab !== 'shield') return;
+    void getShieldStatus().then(setShieldEngineStatus);
+  }, [settingsModalOpen, activeTab]);
   useEffect(() => { void listSitePermissions().then(setSitePermissions); }, [settingsModalOpen]);
   useEffect(() => { if (settingsModalOpen && activeTab === 'extensions') void listBrowserExtensions().then(setExtensionItems); }, [settingsModalOpen, activeTab]);
+  useEffect(() => {
+    if (!settingsModalOpen || activeTab !== 'passwords') return;
+    void getSavedPasswords().then(result => { setSavedPasswords(result.items); setPasswordManagerEnabledState(result.enabled); setPasswordStatus(''); }).catch(error => setPasswordStatus(error instanceof Error ? error.message : 'Could not open saved passwords.'));
+  }, [settingsModalOpen, activeTab, activeProfileId]);
 
   if (!settingsModalOpen) return null;
 
@@ -116,12 +140,50 @@ export const SettingsModal: React.FC = () => {
           {/* Body */}
           <div className="flex-1 overflow-y-auto px-6 py-5" style={{ scrollbarWidth: 'thin', scrollbarColor: '#27272a transparent' }}>
 
+            {activeTab === 'browser' && (
+              <div className="space-y-5 animate-fade-in">
+                <p className="text-[13px] leading-relaxed" style={{ color: '#9b94ab' }}>
+                  Choose which browser opens links from other apps.
+                </p>
+                <Row
+                  label="Default browser"
+                  description={defaultBrowserStatus || (window.electronAPI?.platform === 'win32' ? 'Open Windows Default apps, search for Vesper, and choose it for web links.' : 'Use Vesper when you open web links from other apps.')}
+                  right={
+                    <button
+                      onClick={async () => {
+                        try {
+                          const result = await setVesperAsDefaultBrowser();
+                          setDefaultBrowserStatus(result.settingsOpened ? 'Choose Vesper in Windows Default apps. If it is missing, install Vesper using the Setup installer.' : result.registered ? 'Vesper is registered as a browser.' : 'Open your system default browser settings.');
+                        } catch (error) {
+                          setDefaultBrowserStatus(error instanceof Error ? error.message : 'Could not open Default apps settings.');
+                        }
+                      }}
+                      className="px-4 py-1.5 rounded-md text-[13px] font-medium transition-colors"
+                      style={{ backgroundColor: '#1e1a2e', color: '#a78bfa', border: '1px solid #3b3252' }}
+                    >
+                      {window.electronAPI?.platform === 'win32' ? 'Open Default apps' : 'Set as default'}
+                    </button>
+                  }
+                />
+              </div>
+            )}
+
             {/* ── SHIELD ── */}
             {activeTab === 'shield' && (
               <div className="space-y-5 animate-fade-in">
                 <p className="text-[13px] leading-relaxed" style={{ color: '#9b94ab' }}>
-                  Blocks requests to a curated list of common trackers and advertising hosts. Protection levels can affect site features.
+                  Vesper uses Ghostery’s bundled filter rules to stop matching ad and tracking requests before they reach a page. Filter updates arrive with Vesper app updates.
                 </p>
+
+                <div className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5" style={{ background: '#17151e', border: '1px solid #2b2635' }}>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium" style={{ color: '#ddd7e8' }}>Filter engine</p>
+                    <p className="mt-0.5 text-[11px]" style={{ color: shieldEngineStatus?.state === 'ready' ? '#75d9ad' : shieldEngineStatus?.state === 'unavailable' ? '#e998a2' : '#aaa2b5' }}>
+                      {!shieldEngineStatus || shieldEngineStatus.state === 'loading' ? 'Loading filter rules…' : shieldEngineStatus.state === 'unavailable' ? 'Unavailable — protection is not filtering requests' : shieldStats.enabled ? `${shieldStats.shieldLevel} protection is active` : 'Loaded; protection is turned off'}
+                    </p>
+                  </div>
+                  {shieldEngineStatus?.state === 'unavailable' && <button type="button" onClick={async () => setShieldEngineStatus(await refreshShieldFilters())} className="shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold" style={{ color: '#e8d9ff', background: '#332342', border: '1px solid #5b3a79' }}>Retry filters</button>}
+                </div>
 
                 {/* Shield toggle row */}
                 <Row
@@ -140,9 +202,9 @@ export const SettingsModal: React.FC = () => {
                       label={level}
                       tag={level === 'Strict' ? 'Recommended' : undefined}
                       description={
-                        level === 'Strict' ? 'Uses the strictest available local tracker rules.' :
-                        level === 'Balanced' ? 'Blocks trackers while keeping social widgets.' :
-                        'Standard protection only.'
+                        level === 'Strict' ? 'Blocks ads and known trackers using the full filter set.' :
+                        level === 'Balanced' ? 'Blocks ads with a lighter list; more trackers may load.' :
+                        'Turns network filtering off for this profile.'
                       }
                       active={shieldStats.shieldLevel === level}
                       onSelect={() => setShieldLevel(level)}
@@ -152,9 +214,7 @@ export const SettingsModal: React.FC = () => {
 
                 {/* Stats */}
                 <div className="space-y-1 pt-2" style={{ borderTop: '1px solid #1e1a2b' }}>
-                  <StatRow label="Trackers Blocked" value={String(shieldStats.trackersBlocked)} color="#a78bfa" />
-                  <StatRow label="Ads Blocked"      value={String(shieldStats.adsBlocked)}      color="#34d399" />
-                  <StatRow label="Memory Saved"     value={`${shieldStats.memorySavedMb} MB`}   color="#60a5fa" />
+                  <StatRow label="Requests Blocked" value={String(shieldStats.blockedRequests)} color="#a78bfa" />
                 </div>
               </div>
             )}
@@ -256,6 +316,194 @@ export const SettingsModal: React.FC = () => {
               </div>
             )}
 
+            {/* ── CUSTOMIZE ── */}
+            {activeTab === 'customize' && (
+              <div className="space-y-5 animate-fade-in">
+                <div>
+                  <SectionLabel>Color mood</SectionLabel>
+                  <p className="text-xs mt-1.5 mb-3" style={{ color: '#9b94ab' }}>Choose the accent and surface treatment used across Vesper.</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {([
+                      { id: 'obsidian-violet', label: 'Violet Orbit', colors: ['#120d1a', '#322044', '#b879ff'] },
+                      { id: 'vesper-coral', label: 'Rose Nebula', colors: ['#1a1018', '#452431', '#ff82a1'] },
+                      { id: 'vesper-ocean', label: 'Arctic Blue', colors: ['#0d141d', '#1d3446', '#6bc5ff'] },
+                    ] as const).map(theme => {
+                      const selected = (settings.theme || 'obsidian-violet') === theme.id;
+                      return <button key={theme.id} type="button" onClick={() => updateSettings({ theme: theme.id, accentColor: theme.colors[2] })} className="customize-theme-card" aria-pressed={selected}>
+                        <span className="customize-theme-preview" style={{ background: `linear-gradient(135deg, ${theme.colors[0]}, ${theme.colors[1]})`, borderColor: selected ? theme.colors[2] : 'rgba(255,255,255,.1)' }}>
+                          <i style={{ backgroundColor: theme.colors[2] }} /><i style={{ backgroundColor: `${theme.colors[2]}55` }} />
+                        </span>
+                        <span className="customize-theme-label">{theme.label}</span>
+                        {selected && <Check className="customize-theme-check" style={{ color: theme.colors[2] }} />}
+                      </button>;
+                    })}
+                  </div>
+                  <div className="customize-accent-panel">
+                    <div className="flex items-center justify-between gap-3">
+                      <div><strong>Accent color</strong><small>Apply your favorite highlight color</small></div>
+                      <label className="customize-color-input" title="Choose a custom accent color">
+                        <input aria-label="Custom accent color" type="color" value={settings.accentColor || '#bd86ff'} onChange={event => updateSettings({ accentColor: event.target.value })} />
+                        <span>{(settings.accentColor || '#bd86ff').toUpperCase()}</span>
+                      </label>
+                    </div>
+                    <div className="customize-color-swatches" aria-label="Accent color presets">
+                      {[
+                        ['Violet', '#bd86ff'], ['Lavender', '#d0a8ff'], ['Rose', '#ff82a1'], ['Coral', '#ff8a65'],
+                        ['Amber', '#f5b942'], ['Lime', '#a3d977'], ['Mint', '#65d6ad'], ['Teal', '#42c5c7'],
+                        ['Sky', '#6bc5ff'], ['Blue', '#7596ff'], ['Pink', '#f17bd3'], ['White', '#e4e4ed'],
+                      ].map(([name, color]) => <button key={color} type="button" title={`${name} ${color}`} aria-label={`${name} accent`} aria-pressed={(settings.accentColor || '#bd86ff').toLowerCase() === color} onClick={() => updateSettings({ accentColor: color })} style={{ backgroundColor: color }} />)}
+                    </div>
+                  </div>
+                </div>
+                <div className="customize-section-divider" />
+                <div>
+                  <SectionLabel>Sidebar style</SectionLabel>
+                  <p className="text-xs mt-1.5 mb-3" style={{ color: '#9b94ab' }}>Choose the grain and surface color for the sidebar, toolbar and frame.</p>
+                  <div className="customize-segmented mb-3" aria-label="Sidebar layout">
+                    {(['classic', 'compact', 'cards'] as const).map(layout => <button key={layout} type="button" aria-pressed={(settings.sidebarLayout || 'classic') === layout} onClick={() => updateSettings({ sidebarLayout: layout })}>{layout.charAt(0).toUpperCase() + layout.slice(1)}</button>)}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      { id: 'vesper-plum', label: 'Vesper Grain', detail: 'Textured plum finish', color: '#2e223e' },
+                      { id: 'original-slate', label: 'Slate Grain', detail: 'Original gray grain', color: '#555865' },
+                      { id: 'clear-glass', label: 'Frosted Glass', detail: 'Soft, translucent finish', color: '#343247' },
+                      { id: 'soft-gradient', label: 'Color Wash', detail: 'A gentle tinted gradient', color: '#392b52' },
+                      { id: 'solid-color', label: 'Matte Color', detail: 'Clean solid surface', color: '#292631' },
+                    ] as const).map(material => {
+                      const selected = (settings.sidebarMaterial || 'vesper-plum') === material.id;
+                      return <button
+                        key={material.id}
+                        type="button"
+                        className="sidebar-material-choice"
+                        aria-pressed={selected}
+                        onClick={() => updateSettings({ sidebarMaterial: material.id, sidebarColor: material.color })}
+                      >
+                        <span className={`sidebar-material-swatch ${material.id}`} style={{ backgroundColor: material.color }} />
+                        <span className="sidebar-material-copy"><strong>{material.label}</strong><small>{material.detail}</small></span>
+                        {selected && <Check className="sidebar-material-check" />}
+                      </button>;
+                    })}
+                  </div>
+                  <div className="customize-accent-panel mt-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div><strong>Sidebar color</strong><small>Choose a preset or any custom tint</small></div>
+                      <label className="customize-color-input" title="Choose a custom sidebar color">
+                        <input aria-label="Custom sidebar color" type="color" value={settings.sidebarColor || '#2e223e'} onChange={event => updateSettings({ sidebarColor: event.target.value })} />
+                        <span>{(settings.sidebarColor || '#2e223e').toUpperCase()}</span>
+                      </label>
+                    </div>
+                    <div className="customize-color-swatches" aria-label="Sidebar color presets">
+                      {[
+                        ['Vesper Plum', '#2e223e'], ['Slate', '#555865'], ['Graphite', '#343943'], ['Midnight', '#1b2034'],
+                        ['Ocean', '#244258'], ['Teal', '#244a48'], ['Rose', '#4a2e40'], ['Berry', '#49294f'],
+                        ['Forest', '#294237'], ['Mocha', '#4b3b32'], ['Copper', '#624338'], ['Indigo', '#34346a'],
+                      ].map(([name, color]) => <button key={color} type="button" title={`${name} ${color}`} aria-label={`${name} sidebar color`} aria-pressed={(settings.sidebarColor || '#2e223e').toLowerCase() === color} onClick={() => updateSettings({ sidebarColor: color })} style={{ backgroundColor: color }} />)}
+                    </div>
+                  </div>
+                  <div className="space-y-2 mt-3">
+                    <Row
+                      label="Fine grain texture"
+                      description="Add a subtle paper-like grain over the sidebar surface"
+                      right={<Toggle active={settings.sidebarTexture !== false} onToggle={() => updateSettings({ sidebarTexture: settings.sidebarTexture === false })} />}
+                    />
+                  </div>
+                  <div className="customize-range-stack mt-3">
+                    <CustomizeRange label="Sidebar transparency" value={settings.sidebarOpacity ?? 72} min={20} max={95} suffix="%" onChange={value => updateSettings({ sidebarOpacity: value })} />
+                    <CustomizeRange label="Grain amount" value={settings.grainStrength ?? 30} min={0} max={100} suffix="%" onChange={value => updateSettings({ grainStrength: value })} />
+                    <CustomizeRange label="Corner roundness" value={settings.cornerRadius ?? 10} min={2} max={20} suffix="px" onChange={value => updateSettings({ cornerRadius: value })} />
+                  </div>
+                </div>
+                <div className="customize-section-divider" />
+                <div>
+                  <SectionLabel>Window palettes</SectionLabel>
+                  <p className="text-xs mt-1.5 mb-3" style={{ color: '#9b94ab' }}>Coordinate your sidebar and window backgrounds.</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" className="sidebar-material-choice" aria-pressed={settings.adaptiveWindow !== false} onClick={() => updateSettings({ adaptiveWindow: true, windowColor: '' })}>
+                      <span className="palette-preview" style={{ background: 'linear-gradient(120deg, var(--vesper-accent, #bd86ff), #15151e)' }} />
+                      <span className="sidebar-material-copy"><strong>Adaptive Tint</strong><small>Follows your sidebar color</small></span>
+                    </button>
+                    {WINDOW_PALETTES.map(palette => <button key={palette.name} type="button" className="sidebar-material-choice"
+                      aria-pressed={settings.adaptiveWindow === false && settings.sidebarColor === palette.sidebar && settings.windowColor === palette.window}
+                      onClick={() => updateSettings({ sidebarColor: palette.sidebar, windowColor: palette.window, accentColor: palette.accent, adaptiveWindow: false })}>
+                      <span className="palette-preview" style={{ background: `linear-gradient(120deg, ${palette.sidebar} 40%, ${palette.window} 40%)` }} />
+                      <span className="sidebar-material-copy"><strong>{palette.name}</strong><small>Matching color palette</small></span>
+                    </button>)}
+                  </div>
+                  <div className="space-y-2 mt-3">
+                    <Row label="Adaptive tint" description="Match the window hue to the sidebar automatically"
+                      right={<Toggle active={settings.adaptiveWindow !== false} onToggle={() => updateSettings({ adaptiveWindow: settings.adaptiveWindow === false, windowColor: settings.adaptiveWindow === false ? '' : '#100d17' })} />} />
+                    {settings.adaptiveWindow !== false && <CustomizeRange label="Color harmony" value={settings.colorHarmony ?? 0} min={0} max={100} suffix="%" onChange={value => updateSettings({ colorHarmony: value })} />}
+                  </div>
+                </div>
+                <div className="customize-section-divider" />
+                <div>
+                  <SectionLabel>Main window color</SectionLabel>
+                  <p className="text-xs mt-1.5 mb-3" style={{ color: '#9b94ab' }}>Set the background for Vesper’s new tab and internal window surfaces.</p>
+                  <div className="customize-accent-panel">
+                    <div className="flex items-center justify-between gap-3">
+                      <div><strong>Window background</strong><small>{settings.windowColor ? 'Custom color' : 'Following color mood'}</small></div>
+                      <label className="customize-color-input">
+                        <input aria-label="Custom main window color" type="color" value={settings.windowColor || '#100d17'} onChange={event => updateSettings({ windowColor: event.target.value, adaptiveWindow: false })} />
+                        <span>{(settings.windowColor || '#100d17').toUpperCase()}</span>
+                      </label>
+                    </div>
+                    <div className="customize-color-swatches" aria-label="Main window colors">
+                      {[
+                        ['Obsidian', '#101116'], ['Plum', '#201529'], ['Ocean', '#102331'], ['Forest', '#17291f'],
+                        ['Rose', '#301b25'], ['Graphite', '#24262d'], ['Midnight', '#151a30'], ['Mocha', '#30251f'],
+                      ].map(([name, color]) => <button key={color} type="button" aria-label={name + ' window color'} title={name} aria-pressed={settings.adaptiveWindow === false && settings.windowColor === color} onClick={() => updateSettings({ windowColor: color, adaptiveWindow: false })} style={{ backgroundColor: color }} />)}
+                    </div>
+                    <button type="button" className="window-color-reset" onClick={() => updateSettings({ windowColor: '', adaptiveWindow: true, colorHarmony: 0 })}>Reset to adaptive tint</button>
+                  </div>
+                </div>
+                <div className="customize-section-divider" />
+                <div>
+                  <SectionLabel>Interface density</SectionLabel>
+                  <p className="text-xs mt-1.5 mb-2" style={{ color: '#9b94ab' }}>Choose how much space controls use.</p>
+                  <div className="customize-segmented">
+                    {(['comfortable', 'compact'] as const).map(density => <button key={density} type="button" aria-pressed={(settings.uiDensity || 'comfortable') === density} onClick={() => updateSettings({ uiDensity: density })}>{density === 'comfortable' ? 'Comfortable' : 'Compact'}</button>)}
+                  </div>
+                </div>
+                <div className="customize-section-divider" />
+                <div>
+                  <SectionLabel>New tab</SectionLabel>
+                  <div className="space-y-2 mt-3">
+                    <Row
+                      label="Planet logo"
+                      description="Show the Vesper mark above search"
+                      right={<Toggle active={settings.showNewTabLogo !== false} onToggle={() => updateSettings({ showNewTabLogo: settings.showNewTabLogo === false })} />}
+                    />
+                    <Row
+                      label="Tagline"
+                      description="Show the short welcome line"
+                      right={<Toggle active={settings.showNewTabTagline !== false} onToggle={() => updateSettings({ showNewTabTagline: settings.showNewTabTagline === false })} />}
+                    />
+                    <Row
+                      label="Privacy status"
+                      description="Show the private session note under search"
+                      right={<Toggle active={settings.showPrivacyStatus !== false} onToggle={() => updateSettings({ showPrivacyStatus: settings.showPrivacyStatus === false })} />}
+                    />
+                    <Row
+                      label="Quick links"
+                      description="Show your pinned everyday sites on new tabs"
+                      right={<Toggle active={settings.showQuickLinks !== false} onToggle={() => updateSettings({ showQuickLinks: settings.showQuickLinks === false })} />}
+                    />
+                    <Row
+                      label="Recently visited"
+                      description="Show a short list of recent pages"
+                      right={<Toggle active={settings.showRecentlyVisited !== false} onToggle={() => updateSettings({ showRecentlyVisited: settings.showRecentlyVisited === false })} />}
+                    />
+                  </div>
+                </div>
+                <div className="customize-section-divider" />
+                <Row
+                  label="Reduce motion"
+                  description="Tone down interface transitions and animated effects"
+                  right={<Toggle active={settings.reduceMotion === true} onToggle={() => updateSettings({ reduceMotion: !settings.reduceMotion })} />}
+                />
+              </div>
+            )}
+
             {/* ── PRIVACY ── */}
             {activeTab === 'privacy' && (
               <div className="space-y-3 animate-fade-in">
@@ -303,7 +551,7 @@ export const SettingsModal: React.FC = () => {
                 <div className="pt-4 mt-2 space-y-3" style={{ borderTop: '1px solid #1e1a2b' }}>
                   <div>
                     <p className="text-[13px] font-medium" style={{ color: '#f1eff5' }}>Site permissions</p>
-                    <p className="text-[12px] mt-1 leading-relaxed" style={{ color: '#9b94ab' }}>Notifications, location, camera/microphone, and clipboard access are blocked unless you allow a specific site.</p>
+                    <p className="text-[12px] mt-1 leading-relaxed" style={{ color: '#9b94ab' }}>Notifications, location, camera, microphone, and clipboard access are blocked until you allow a specific site. Requests also appear as a prompt while browsing.</p>
                   </div>
                   <form
                     className="flex gap-2"
@@ -366,6 +614,33 @@ export const SettingsModal: React.FC = () => {
               </div>
             )}
 
+            {activeTab === 'passwords' && (
+              <div className="space-y-4 animate-fade-in">
+                <div className="rounded-xl p-3" style={{ backgroundColor: 'rgba(139,92,246,.08)', border: '1px solid rgba(139,92,246,.2)' }}>
+                  <p className="text-[13px] font-medium" style={{ color: '#e7ddff' }}>Saved on this device</p>
+                  <p className="text-xs mt-1 leading-relaxed" style={{ color: '#aaa2b8' }}>Vesper encrypts saved passwords with your operating system’s secure storage and keeps them separate for each browser profile. Passwords are never synced.</p>
+                </div>
+                <Row
+                  label="Offer to save and autofill passwords"
+                  description={passwordManagerEnabled ? 'Prompts after a sign-in form is submitted; autofills when you focus a password field.' : 'Password saving and autofill are turned off.'}
+                  right={<Toggle active={passwordManagerEnabled} onToggle={async () => { try { const enabled = await setPasswordManagerEnabled(!passwordManagerEnabled); setPasswordManagerEnabledState(enabled); setPasswordStatus(enabled ? 'Password saving and autofill are on.' : 'Password saving and autofill are off.'); } catch (error) { setPasswordStatus(error instanceof Error ? error.message : 'Could not update password settings.'); } }} />}
+                />
+                <div className="flex items-center justify-between gap-3">
+                  <div><p className="text-[13px] font-medium" style={{ color: '#e5e1e4' }}>Saved sign-ins</p><p className="text-xs mt-0.5" style={{ color: '#8f899e' }}>{savedPasswords.length} for this profile</p></div>
+                  {savedPasswords.length > 0 && <button onClick={async () => { if (!window.confirm('Remove every saved password from this profile?')) return; try { await clearSavedPasswords(); setSavedPasswords([]); setPasswordStatus('Saved passwords cleared for this profile.'); } catch (error) { setPasswordStatus(error instanceof Error ? error.message : 'Could not clear saved passwords.'); } }} className="px-3 py-1.5 rounded-lg text-xs" style={{ color: '#e9a3ad', border: '1px solid #54323c' }}>Clear all</button>}
+                </div>
+                {savedPasswords.map(item => (
+                  <div key={item.id} className="flex items-center gap-3 rounded-xl p-3" style={{ backgroundColor: '#13151a', border: '1px solid #252132' }}>
+                    <KeyRound className="w-4 h-4 shrink-0" style={{ color: '#b996ff' }} />
+                    <div className="flex-1 min-w-0"><p className="text-sm font-medium text-white truncate">{passwordHost(item.origin)}</p><p className="text-[11px] mt-0.5 truncate" style={{ color: '#8f899e' }}>{item.username || 'No username saved'}</p></div>
+                    <button title="Remove saved password" onClick={async () => { try { setSavedPasswords(await removeSavedPassword(item.id)); setPasswordStatus(`Removed the saved sign-in for ${passwordHost(item.origin)}.`); } catch (error) { setPasswordStatus(error instanceof Error ? error.message : 'Could not remove saved password.'); } }} className="p-2 rounded-lg" style={{ color: '#e998a2' }}><Trash2 className="w-4 h-4" /></button>
+                  </div>
+                ))}
+                {savedPasswords.length === 0 && <p className="rounded-xl p-4 text-xs" style={{ backgroundColor: '#13151a', border: '1px solid #252132', color: '#8f899e' }}>No passwords saved in this profile yet. Sign in to a website and choose “Save password” when Vesper asks.</p>}
+                <p className="text-xs min-h-4" style={{ color: '#b996ff' }}>{passwordStatus}</p>
+              </div>
+            )}
+
             {activeTab === 'extensions' && (
               <div className="space-y-4 animate-fade-in">
                 <div className="rounded-xl p-3" style={{ backgroundColor: 'rgba(139,92,246,.08)', border: '1px solid rgba(139,92,246,.2)' }}>
@@ -407,7 +682,7 @@ export const SettingsModal: React.FC = () => {
                 </div>
                 <div className="rounded-xl p-4" style={{ backgroundColor: '#13151a', border: '1px solid #252132' }}>
                   <div className="flex items-center gap-2 mb-1"><KeyRound className="w-4 h-4" style={{ color: '#b996ff' }} /><p className="text-[13px] font-medium" style={{ color: '#e5e1e4' }}>Passkeys</p></div>
-                  <p className="text-xs leading-relaxed" style={{ color: '#9b94ab' }}>On supported secure websites, create and use passkeys through the website’s normal sign-in flow and your device authenticator, such as Windows Hello or a security key. Vesper does not store, export, or sync passkey secrets. Availability depends on Chromium, the site, and your device.</p>
+                  <p className="text-xs leading-relaxed" style={{ color: '#9b94ab' }}>Passkeys are created and stored by your device or passkey provider, such as Windows Hello or a security key. On sites that support passkey autofill, choose the passkey suggestion in the sign-in field. Vesper leaves the website’s WebAuthn flow intact and does not store, export, or sync passkey secrets. Autofill depends on the site and your provider.</p>
                   <div className="mt-3 flex items-center gap-3"><button className="px-3 py-1.5 rounded-lg text-xs" style={{ backgroundColor: '#332449', color: '#e8dcff' }} onClick={async () => setPasskeyStatus((await checkPasskeyAuthenticator(activeTabId)).message)}>Check current site</button><span className="text-xs leading-relaxed" style={{ color: '#aaa2b8' }}>{passkeyStatus}</span></div>
                 </div>
                 <Row
@@ -453,6 +728,10 @@ export const SettingsModal: React.FC = () => {
 
 // ── Helper components ────────────────────────────────────────────────────────
 
+function passwordHost(origin: string) {
+  try { return new URL(origin).hostname; } catch { return origin; }
+}
+
 function Settings20() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -472,7 +751,8 @@ function PermissionControls({
   const permissions: { id: SitePermission; label: string }[] = [
     { id: 'notifications', label: 'Notifications' },
     { id: 'geolocation', label: 'Location' },
-    { id: 'media', label: 'Camera & mic' },
+    { id: 'camera', label: 'Camera' },
+    { id: 'microphone', label: 'Microphone' },
     { id: 'clipboard-sanitized-write', label: 'Clipboard' },
   ];
 
@@ -499,6 +779,15 @@ function PermissionControls({
         })}
       </div>
     </div>
+  );
+}
+
+function CustomizeRange({ label, value, min, max, suffix, onChange }: { label: string; value: number; min: number; max: number; suffix: string; onChange: (value: number) => void }) {
+  return (
+    <label className="customize-range-control">
+      <span><strong>{label}</strong><small>{value}{suffix}</small></span>
+      <input aria-label={label} type="range" min={min} max={max} value={value} onChange={event => onChange(Number(event.target.value))} />
+    </label>
   );
 }
 
