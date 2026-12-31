@@ -62,7 +62,7 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
     if (!name) return;
     const id = `ws-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     useBrowserStore.setState(state => ({
-      workspaces: [...state.workspaces, { id, name, icon: 'Layers', color: '#bd86ff' }],
+      workspaces: [...state.workspaces, { id, name, icon: 'Layers', color: state.settings.accentColor }],
     }));
     setActiveWorkspace(id);
     setWorkspaceName('');
@@ -90,17 +90,14 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
     <aside className="vesper-sidebar w-[224px] min-w-[224px] max-w-[224px] flex-shrink-0 flex flex-col justify-between p-3 select-none z-40 h-full">
       {/* ── TOP SECTION ── */}
       <div className="flex flex-col min-h-0 flex-1">
-        {/* Header: Vesper Actual Grey Monogram + Chevron Dropdown */}
+        {/* Header: Vesper mark and workspace controls */}
         <div ref={menuRef} data-tour="workspaces" className="relative flex items-center justify-between px-0.5 pb-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 flex items-center justify-center shrink-0">
               <img
-                src="./vesper-planet-mono.png"
+                src="./vesper-mark.png"
                 alt="Vesper"
                 className="w-full h-full object-contain scale-[1.18]"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = './vesper-planet-mono.png';
-                }}
               />
             </div>
             <span className="font-semibold text-[13px] tracking-tight text-white leading-tight truncate">Vesper</span>
@@ -200,7 +197,7 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
               (index === 0 || currentTabs[index - 1].groupName !== tab.groupName || currentTabs[index - 1].pinned !== tab.pinned);
             return (
               <React.Fragment key={tab.id}>
-              {showGroup && <div className="px-3 pt-3 pb-1 text-[10px] uppercase tracking-wider text-purple-300">{tab.groupName}</div>}
+              {showGroup && <div className="px-3 pt-3 pb-1 text-[10px] uppercase tracking-wider" style={{ color: 'var(--vesper-accent)' }}>{tab.groupName}</div>}
               <div
                 data-tab-menu
                 draggable
@@ -235,7 +232,7 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
               >
                 {isElectron() && <TabHoverPreview tab={tab} />}
                 {/* Favicon or Globe */}
-                {tab.pinned && <Pin className="w-3 h-3 shrink-0 text-purple-300" />}
+                {tab.pinned && <Pin className="w-3 h-3 shrink-0" style={{ color: 'var(--vesper-accent)' }} />}
                 {tab.favicon && !isNewTab ? (
                   <img
                     src={tab.favicon}
@@ -246,7 +243,7 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
                     }}
                   />
                 ) : (
-                  <Globe className={`w-4 h-4 shrink-0 ${isActive ? 'text-purple-300' : 'text-neutral-400'}`} />
+                  <Globe className="w-4 h-4 shrink-0" style={{ color: isActive ? 'var(--vesper-accent)' : '#a49e94' }} />
                 )}
 
                 {/* Title with min-w-0 for reliable truncation */}
@@ -273,7 +270,7 @@ export const Sidebar: React.FC<{ onStartTour?: () => void }> = ({ onStartTour })
 
                   {/* Active Indicator Pip */}
                   {isActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.9)] shrink-0" />
+                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--vesper-accent)', boxShadow: '0 0 8px var(--vesper-accent)' }} />
                   )}
                 </div>
                 {tabMenu === tab.id && createPortal(<div data-tab-menu data-reduce-motion={useBrowserStore.getState().settings.reduceMotion} className={`sidebar-tab-menu ${isElectron() ? 'desktop-tab-menu' : ''}`} style={{ left: tabMenuPosition.x, top: tabMenuPosition.y }} onClick={event => event.stopPropagation()}>

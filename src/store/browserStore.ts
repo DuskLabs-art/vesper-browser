@@ -16,6 +16,7 @@ import {
 } from '../lib/webviewRegistry';
 import { cancelDownload, pauseNativeDownload, resumeNativeDownload } from '../lib/electronBridge';
 import { canSaveBookmark, resolveNavigation } from '../lib/browserRules';
+import { migrateDefaultAppearance, VESPER_GOLD_APPEARANCE } from '../lib/appearanceThemes';
 
 function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -34,8 +35,8 @@ function getFaviconUrl(url: string): string {
 export { resolveNavigation as smartNavigate } from '../lib/browserRules';
 
 const DEFAULT_WORKSPACES: Workspace[] = [
-  { id: 'ws-personal', name: 'Personal', icon: 'User', color: '#8b5cf6' },
-  { id: 'ws-work', name: 'Work', icon: 'Briefcase', color: '#a078ff' },
+  { id: 'ws-personal', name: 'Personal', icon: 'User', color: '#dda563' },
+  { id: 'ws-work', name: 'Work', icon: 'Briefcase', color: '#f0c68d' },
   { id: 'ws-design', name: 'Design', icon: 'Palette', color: '#00dce6' },
 ];
 
@@ -184,7 +185,7 @@ function emptyProfile(name: string, id: string): ProfileSnapshot {
   const initial = name.trim().slice(0, 1).toUpperCase() || 'G';
   return {
     tabs: [], activeTabId: '',
-    workspaces: [{ id: workspaceId, name: 'Personal', icon: 'User', color: '#a978ec' }],
+    workspaces: [{ id: workspaceId, name: 'Personal', icon: 'User', color: '#dda563' }],
     activeWorkspaceId: workspaceId,
     bookmarks: [], bookmarkFolders: [], recentlyClosedTabs: [], history: [], downloads: [],
     userProfile: { name, email: '', initials: initial, synced: false, lastSynced: 'Never', isGuest: true },
@@ -227,18 +228,13 @@ export const useBrowserStore = create<BrowserStore>()(
         trackerBlocking: 'standard',
         downloadPath: '',
         sidebarCollapsed: false,
-        theme: 'obsidian-violet',
+        ...VESPER_GOLD_APPEARANCE,
         showQuickLinks: true,
         showRecentlyVisited: true,
         reduceMotion: false,
         sidebarTexture: true,
-        sidebarMaterial: 'vesper-plum',
-        sidebarColor: '#2e223e',
-        windowColor: '',
-        adaptiveWindow: true,
         colorHarmony: 0,
         sidebarLayout: 'classic',
-        accentColor: '#bd86ff',
         sidebarOpacity: 72,
         grainStrength: 30,
         cornerRadius: 10,
@@ -764,16 +760,16 @@ export const useBrowserStore = create<BrowserStore>()(
             deferred: t.id !== state.activeTabId && /^https?:\/\//i.test(t.url),
           }));
         }
-        state.settings = {
+        state.settings = migrateDefaultAppearance({
           ...useBrowserStore.getState().settings,
           ...state.settings,
-          sidebarMaterial: state.settings.sidebarMaterial ?? 'vesper-plum',
-          sidebarColor: state.settings.sidebarColor ?? (state.settings.sidebarMaterial === 'original-slate' ? '#555865' : '#2e223e'),
+          sidebarMaterial: state.settings.sidebarMaterial ?? (state.settings.theme === 'obsidian-violet' ? 'vesper-plum' : 'vesper-gold'),
+          sidebarColor: state.settings.sidebarColor ?? (state.settings.sidebarMaterial === 'original-slate' ? '#555865' : state.settings.theme === 'obsidian-violet' ? '#2e223e' : '#25282a'),
           windowColor: state.settings.windowColor ?? '',
           adaptiveWindow: state.settings.adaptiveWindow ?? !state.settings.windowColor,
           colorHarmony: state.settings.colorHarmony === 75 ? 0 : state.settings.colorHarmony ?? 0,
           sidebarLayout: state.settings.sidebarLayout ?? 'classic',
-          accentColor: state.settings.accentColor ?? '#bd86ff',
+          accentColor: state.settings.accentColor ?? (state.settings.theme === 'obsidian-violet' ? '#bd86ff' : '#dda563'),
           sidebarOpacity: state.settings.sidebarOpacity ?? 72,
           grainStrength: state.settings.grainStrength ?? 30,
           cornerRadius: state.settings.cornerRadius ?? 10,
@@ -781,7 +777,7 @@ export const useBrowserStore = create<BrowserStore>()(
           showNewTabLogo: state.settings.showNewTabLogo ?? true,
           showNewTabTagline: state.settings.showNewTabTagline ?? true,
           showPrivacyStatus: state.settings.showPrivacyStatus ?? true,
-        };
+        });
         const legacyShieldStats = state.shieldStats as (ShieldStats & {
           trackersBlocked?: number;
           adsBlocked?: number;

@@ -4,6 +4,7 @@ import { useBrowserStore } from '../../store/browserStore';
 import { activateBrowserProfile, checkForUpdates, chooseExtensionFolder, clearNativeSiteData, clearSavedPasswords, getSavedPasswords, getShieldStatus, installBrowserExtension, installDownloadedUpdate, listBrowserExtensions, listSitePermissions, openBrowserExtension, refreshShieldFilters, removeBrowserExtension, removeSavedPassword, selectDownloadPath, setPasswordManagerEnabled, setSitePermission, setVesperAsDefaultBrowser, subscribeShieldStatus, subscribeUpdates, type BrowserExtension, type SavedPasswordSummary, type ShieldStatus, type SitePermission, type SitePermissionRules, type UpdateStatus } from '../../lib/electronBridge';
 import { SignInModal } from './SignInModal';
 import { checkPasskeyAuthenticator } from '../../lib/webviewRegistry';
+import { VESPER_GOLD_APPEARANCE } from '../../lib/appearanceThemes';
 
 type Tab = 'browser' | 'shield' | 'sync' | 'performance' | 'customize' | 'privacy' | 'profiles' | 'passwords' | 'extensions' | 'about';
 
@@ -21,10 +22,11 @@ const NAV_ITEMS: { id: Tab; label: string; icon: React.ReactNode }[] = [
 ];
 
 const WINDOW_PALETTES = [
-  { name: 'Slate Harmony', sidebar: '#555865', window: '#242630', accent: '#b8c4dd' },
-  { name: 'Vesper Plum', sidebar: '#2e223e', window: '#201629', accent: '#bd86ff' },
-  { name: 'Midnight Blue', sidebar: '#244258', window: '#142330', accent: '#6bc5ff' },
-  { name: 'Graphite', sidebar: '#343943', window: '#1c1e23', accent: '#c2c8d4' },
+  { name: 'Vesper Gold', theme: 'vesper-gold', material: 'vesper-gold', sidebar: '#25282a', window: '#141719', accent: '#dda563' },
+  { name: 'Slate Harmony', theme: 'vesper-gold', material: 'original-slate', sidebar: '#555865', window: '#242630', accent: '#b8c4dd' },
+  { name: 'Vesper Plum', theme: 'obsidian-violet', material: 'vesper-plum', sidebar: '#2e223e', window: '#201629', accent: '#bd86ff' },
+  { name: 'Midnight Blue', theme: 'vesper-ocean', material: 'vesper-plum', sidebar: '#244258', window: '#142330', accent: '#6bc5ff' },
+  { name: 'Graphite', theme: 'vesper-gold', material: 'solid-color', sidebar: '#343943', window: '#1c1e23', accent: '#c2c8d4' },
 ] as const;
 
 export const SettingsModal: React.FC = () => {
@@ -106,13 +108,13 @@ export const SettingsModal: React.FC = () => {
                 onClick={() => setActiveTab(item.id)}
                 className="flex items-center gap-3 px-3 py-2 rounded-md text-left transition-colors w-full"
                 style={activeTab === item.id
-                  ? { backgroundColor: '#1e1a2e', color: '#a78bfa', borderLeft: '2px solid #8b5cf6', paddingLeft: 10 }
+                  ? { backgroundColor: 'color-mix(in srgb, var(--vesper-accent) 12%, #202224)', color: 'var(--vesper-accent)', borderLeft: '2px solid var(--vesper-accent)', paddingLeft: 10 }
                   : { color: '#9b94ab', borderLeft: '2px solid transparent', paddingLeft: 10 }
                 }
                 onMouseEnter={e => { if (activeTab !== item.id) (e.currentTarget as HTMLElement).style.backgroundColor = '#16141f'; }}
                 onMouseLeave={e => { if (activeTab !== item.id) (e.currentTarget as HTMLElement).style.backgroundColor = 'transparent'; }}
               >
-                <span style={{ color: activeTab === item.id ? '#a78bfa' : '#6e6880' }}>{item.icon}</span>
+                <span style={{ color: activeTab === item.id ? 'var(--vesper-accent)' : '#89847c' }}>{item.icon}</span>
                 <span className="text-[13px] font-medium">{item.label}</span>
               </button>
             ))}
@@ -159,7 +161,7 @@ export const SettingsModal: React.FC = () => {
                         }
                       }}
                       className="px-4 py-1.5 rounded-md text-[13px] font-medium transition-colors"
-                      style={{ backgroundColor: '#1e1a2e', color: '#a78bfa', border: '1px solid #3b3252' }}
+                      style={{ backgroundColor: 'color-mix(in srgb, var(--vesper-accent) 10%, #202224)', color: 'var(--vesper-accent)', border: '1px solid color-mix(in srgb, var(--vesper-accent) 25%, transparent)' }}
                     >
                       {window.electronAPI?.platform === 'win32' ? 'Open Default apps' : 'Set as default'}
                     </button>
@@ -214,7 +216,7 @@ export const SettingsModal: React.FC = () => {
 
                 {/* Stats */}
                 <div className="space-y-1 pt-2" style={{ borderTop: '1px solid #1e1a2b' }}>
-                  <StatRow label="Requests Blocked" value={String(shieldStats.blockedRequests)} color="#a78bfa" />
+                  <StatRow label="Requests Blocked" value={String(shieldStats.blockedRequests)} color="var(--vesper-accent)" />
                 </div>
               </div>
             )}
@@ -238,7 +240,7 @@ export const SettingsModal: React.FC = () => {
                     <button
                       onClick={() => setSignInOpen(true)}
                       className="px-4 py-1.5 rounded-md text-[13px] font-medium transition-colors"
-                      style={{ backgroundColor: '#1e1a2e', color: '#a78bfa', border: '1px solid #3b3252' }}
+                      style={{ backgroundColor: 'color-mix(in srgb, var(--vesper-accent) 10%, #202224)', color: 'var(--vesper-accent)', border: '1px solid color-mix(in srgb, var(--vesper-accent) 25%, transparent)' }}
                     >
                       {userProfile.isGuest ? 'Set name' : 'Edit'}
                     </button>
@@ -254,7 +256,7 @@ export const SettingsModal: React.FC = () => {
                         window.dispatchEvent(new Event('vesper:run-setup'));
                       }}
                       className="px-4 py-1.5 rounded-md text-[13px] font-medium transition-colors"
-                      style={{ backgroundColor: '#1e1a2e', color: '#a78bfa', border: '1px solid #3b3252' }}
+                      style={{ backgroundColor: 'color-mix(in srgb, var(--vesper-accent) 10%, #202224)', color: 'var(--vesper-accent)', border: '1px solid color-mix(in srgb, var(--vesper-accent) 25%, transparent)' }}
                     >
                       Run setup
                     </button>
@@ -294,7 +296,7 @@ export const SettingsModal: React.FC = () => {
                         if (next) updateSettings({ downloadPath: next });
                       }}
                       className="px-3 py-1.5 rounded-md text-[12px]"
-                      style={{ backgroundColor: '#1e1a2e', color: '#a78bfa', border: '1px solid #3b3252' }}
+                      style={{ backgroundColor: 'color-mix(in srgb, var(--vesper-accent) 10%, #202224)', color: 'var(--vesper-accent)', border: '1px solid color-mix(in srgb, var(--vesper-accent) 25%, transparent)' }}
                     >
                       Change
                     </button>
@@ -324,12 +326,19 @@ export const SettingsModal: React.FC = () => {
                   <p className="text-xs mt-1.5 mb-3" style={{ color: '#9b94ab' }}>Choose the accent and surface treatment used across Vesper.</p>
                   <div className="grid grid-cols-3 gap-2">
                     {([
-                      { id: 'obsidian-violet', label: 'Violet Orbit', colors: ['#120d1a', '#322044', '#b879ff'] },
+                      { id: 'vesper-gold', label: 'Vesper Gold', colors: ['#141719', '#393733', '#dda563'] },
+                      { id: 'obsidian-violet', label: 'Violet Orbit', colors: ['#120d1a', '#322044', '#bd86ff'] },
                       { id: 'vesper-coral', label: 'Rose Nebula', colors: ['#1a1018', '#452431', '#ff82a1'] },
                       { id: 'vesper-ocean', label: 'Arctic Blue', colors: ['#0d141d', '#1d3446', '#6bc5ff'] },
                     ] as const).map(theme => {
-                      const selected = (settings.theme || 'obsidian-violet') === theme.id;
-                      return <button key={theme.id} type="button" onClick={() => updateSettings({ theme: theme.id, accentColor: theme.colors[2] })} className="customize-theme-card" aria-pressed={selected}>
+                      const selected = (settings.theme || 'vesper-gold') === theme.id;
+                      const appearances = {
+                        'vesper-gold': VESPER_GOLD_APPEARANCE,
+                        'obsidian-violet': { theme: 'obsidian-violet', sidebarMaterial: 'vesper-plum', sidebarColor: '#2e223e', windowColor: '#201629', adaptiveWindow: false, accentColor: '#bd86ff' },
+                        'vesper-coral': { theme: 'vesper-coral', sidebarMaterial: 'vesper-plum', sidebarColor: '#4a2e40', windowColor: '#1a1018', adaptiveWindow: false, accentColor: '#ff82a1' },
+                        'vesper-ocean': { theme: 'vesper-ocean', sidebarMaterial: 'vesper-plum', sidebarColor: '#244258', windowColor: '#142330', adaptiveWindow: false, accentColor: '#6bc5ff' },
+                      } as const;
+                      return <button key={theme.id} type="button" onClick={() => updateSettings(appearances[theme.id])} className="customize-theme-card" aria-pressed={selected}>
                         <span className="customize-theme-preview" style={{ background: `linear-gradient(135deg, ${theme.colors[0]}, ${theme.colors[1]})`, borderColor: selected ? theme.colors[2] : 'rgba(255,255,255,.1)' }}>
                           <i style={{ backgroundColor: theme.colors[2] }} /><i style={{ backgroundColor: `${theme.colors[2]}55` }} />
                         </span>
@@ -342,16 +351,16 @@ export const SettingsModal: React.FC = () => {
                     <div className="flex items-center justify-between gap-3">
                       <div><strong>Accent color</strong><small>Apply your favorite highlight color</small></div>
                       <label className="customize-color-input" title="Choose a custom accent color">
-                        <input aria-label="Custom accent color" type="color" value={settings.accentColor || '#bd86ff'} onChange={event => updateSettings({ accentColor: event.target.value })} />
-                        <span>{(settings.accentColor || '#bd86ff').toUpperCase()}</span>
+                        <input aria-label="Custom accent color" type="color" value={settings.accentColor || '#dda563'} onChange={event => updateSettings({ accentColor: event.target.value })} />
+                        <span>{(settings.accentColor || '#dda563').toUpperCase()}</span>
                       </label>
                     </div>
                     <div className="customize-color-swatches" aria-label="Accent color presets">
                       {[
-                        ['Violet', '#bd86ff'], ['Lavender', '#d0a8ff'], ['Rose', '#ff82a1'], ['Coral', '#ff8a65'],
+                        ['Gold', '#dda563'], ['Violet', '#bd86ff'], ['Lavender', '#d0a8ff'], ['Rose', '#ff82a1'], ['Coral', '#ff8a65'],
                         ['Amber', '#f5b942'], ['Lime', '#a3d977'], ['Mint', '#65d6ad'], ['Teal', '#42c5c7'],
                         ['Sky', '#6bc5ff'], ['Blue', '#7596ff'], ['Pink', '#f17bd3'], ['White', '#e4e4ed'],
-                      ].map(([name, color]) => <button key={color} type="button" title={`${name} ${color}`} aria-label={`${name} accent`} aria-pressed={(settings.accentColor || '#bd86ff').toLowerCase() === color} onClick={() => updateSettings({ accentColor: color })} style={{ backgroundColor: color }} />)}
+                      ].map(([name, color]) => <button key={color} type="button" title={`${name} ${color}`} aria-label={`${name} accent`} aria-pressed={(settings.accentColor || '#dda563').toLowerCase() === color} onClick={() => updateSettings({ accentColor: color })} style={{ backgroundColor: color }} />)}
                     </div>
                   </div>
                 </div>
@@ -364,13 +373,14 @@ export const SettingsModal: React.FC = () => {
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     {([
-                      { id: 'vesper-plum', label: 'Vesper Grain', detail: 'Textured plum finish', color: '#2e223e' },
+                      { id: 'vesper-gold', label: 'Gold Grain', detail: 'Warm charcoal finish', color: '#25282a' },
+                      { id: 'vesper-plum', label: 'Plum Grain', detail: 'Textured plum finish', color: '#2e223e' },
                       { id: 'original-slate', label: 'Slate Grain', detail: 'Original gray grain', color: '#555865' },
                       { id: 'clear-glass', label: 'Frosted Glass', detail: 'Soft, translucent finish', color: '#343247' },
                       { id: 'soft-gradient', label: 'Color Wash', detail: 'A gentle tinted gradient', color: '#392b52' },
                       { id: 'solid-color', label: 'Matte Color', detail: 'Clean solid surface', color: '#292631' },
                     ] as const).map(material => {
-                      const selected = (settings.sidebarMaterial || 'vesper-plum') === material.id;
+                      const selected = (settings.sidebarMaterial || 'vesper-gold') === material.id;
                       return <button
                         key={material.id}
                         type="button"
@@ -388,16 +398,16 @@ export const SettingsModal: React.FC = () => {
                     <div className="flex items-center justify-between gap-3">
                       <div><strong>Sidebar color</strong><small>Choose a preset or any custom tint</small></div>
                       <label className="customize-color-input" title="Choose a custom sidebar color">
-                        <input aria-label="Custom sidebar color" type="color" value={settings.sidebarColor || '#2e223e'} onChange={event => updateSettings({ sidebarColor: event.target.value })} />
-                        <span>{(settings.sidebarColor || '#2e223e').toUpperCase()}</span>
+                        <input aria-label="Custom sidebar color" type="color" value={settings.sidebarColor || '#25282a'} onChange={event => updateSettings({ sidebarColor: event.target.value })} />
+                        <span>{(settings.sidebarColor || '#25282a').toUpperCase()}</span>
                       </label>
                     </div>
                     <div className="customize-color-swatches" aria-label="Sidebar color presets">
                       {[
-                        ['Vesper Plum', '#2e223e'], ['Slate', '#555865'], ['Graphite', '#343943'], ['Midnight', '#1b2034'],
+                        ['Charcoal', '#25282a'], ['Vesper Plum', '#2e223e'], ['Slate', '#555865'], ['Graphite', '#343943'], ['Midnight', '#1b2034'],
                         ['Ocean', '#244258'], ['Teal', '#244a48'], ['Rose', '#4a2e40'], ['Berry', '#49294f'],
                         ['Forest', '#294237'], ['Mocha', '#4b3b32'], ['Copper', '#624338'], ['Indigo', '#34346a'],
-                      ].map(([name, color]) => <button key={color} type="button" title={`${name} ${color}`} aria-label={`${name} sidebar color`} aria-pressed={(settings.sidebarColor || '#2e223e').toLowerCase() === color} onClick={() => updateSettings({ sidebarColor: color })} style={{ backgroundColor: color }} />)}
+                      ].map(([name, color]) => <button key={color} type="button" title={`${name} ${color}`} aria-label={`${name} sidebar color`} aria-pressed={(settings.sidebarColor || '#25282a').toLowerCase() === color} onClick={() => updateSettings({ sidebarColor: color })} style={{ backgroundColor: color }} />)}
                     </div>
                   </div>
                   <div className="space-y-2 mt-3">
@@ -419,19 +429,19 @@ export const SettingsModal: React.FC = () => {
                   <p className="text-xs mt-1.5 mb-3" style={{ color: '#9b94ab' }}>Coordinate your sidebar and window backgrounds.</p>
                   <div className="grid grid-cols-2 gap-2">
                     <button type="button" className="sidebar-material-choice" aria-pressed={settings.adaptiveWindow !== false} onClick={() => updateSettings({ adaptiveWindow: true, windowColor: '' })}>
-                      <span className="palette-preview" style={{ background: 'linear-gradient(120deg, var(--vesper-accent, #bd86ff), #15151e)' }} />
+                      <span className="palette-preview" style={{ background: 'linear-gradient(120deg, var(--vesper-accent, #dda563), #15151e)' }} />
                       <span className="sidebar-material-copy"><strong>Adaptive Tint</strong><small>Follows your sidebar color</small></span>
                     </button>
                     {WINDOW_PALETTES.map(palette => <button key={palette.name} type="button" className="sidebar-material-choice"
                       aria-pressed={settings.adaptiveWindow === false && settings.sidebarColor === palette.sidebar && settings.windowColor === palette.window}
-                      onClick={() => updateSettings({ sidebarColor: palette.sidebar, windowColor: palette.window, accentColor: palette.accent, adaptiveWindow: false })}>
+                      onClick={() => updateSettings({ theme: palette.theme, sidebarMaterial: palette.material, sidebarColor: palette.sidebar, windowColor: palette.window, accentColor: palette.accent, adaptiveWindow: false })}>
                       <span className="palette-preview" style={{ background: `linear-gradient(120deg, ${palette.sidebar} 40%, ${palette.window} 40%)` }} />
                       <span className="sidebar-material-copy"><strong>{palette.name}</strong><small>Matching color palette</small></span>
                     </button>)}
                   </div>
                   <div className="space-y-2 mt-3">
                     <Row label="Adaptive tint" description="Match the window hue to the sidebar automatically"
-                      right={<Toggle active={settings.adaptiveWindow !== false} onToggle={() => updateSettings({ adaptiveWindow: settings.adaptiveWindow === false, windowColor: settings.adaptiveWindow === false ? '' : '#100d17' })} />} />
+                      right={<Toggle active={settings.adaptiveWindow !== false} onToggle={() => updateSettings({ adaptiveWindow: settings.adaptiveWindow === false, windowColor: settings.adaptiveWindow === false ? '' : '#141719' })} />} />
                     {settings.adaptiveWindow !== false && <CustomizeRange label="Color harmony" value={settings.colorHarmony ?? 0} min={0} max={100} suffix="%" onChange={value => updateSettings({ colorHarmony: value })} />}
                   </div>
                 </div>
@@ -443,13 +453,13 @@ export const SettingsModal: React.FC = () => {
                     <div className="flex items-center justify-between gap-3">
                       <div><strong>Window background</strong><small>{settings.windowColor ? 'Custom color' : 'Following color mood'}</small></div>
                       <label className="customize-color-input">
-                        <input aria-label="Custom main window color" type="color" value={settings.windowColor || '#100d17'} onChange={event => updateSettings({ windowColor: event.target.value, adaptiveWindow: false })} />
-                        <span>{(settings.windowColor || '#100d17').toUpperCase()}</span>
+                        <input aria-label="Custom main window color" type="color" value={settings.windowColor || '#141719'} onChange={event => updateSettings({ windowColor: event.target.value, adaptiveWindow: false })} />
+                        <span>{(settings.windowColor || '#141719').toUpperCase()}</span>
                       </label>
                     </div>
                     <div className="customize-color-swatches" aria-label="Main window colors">
                       {[
-                        ['Obsidian', '#101116'], ['Plum', '#201529'], ['Ocean', '#102331'], ['Forest', '#17291f'],
+                        ['Charcoal', '#141719'], ['Obsidian', '#101116'], ['Plum', '#201529'], ['Ocean', '#102331'], ['Forest', '#17291f'],
                         ['Rose', '#301b25'], ['Graphite', '#24262d'], ['Midnight', '#151a30'], ['Mocha', '#30251f'],
                       ].map(([name, color]) => <button key={color} type="button" aria-label={name + ' window color'} title={name} aria-pressed={settings.adaptiveWindow === false && settings.windowColor === color} onClick={() => updateSettings({ windowColor: color, adaptiveWindow: false })} style={{ backgroundColor: color }} />)}
                     </div>
@@ -469,7 +479,7 @@ export const SettingsModal: React.FC = () => {
                   <SectionLabel>New tab</SectionLabel>
                   <div className="space-y-2 mt-3">
                     <Row
-                      label="Planet logo"
+                      label="Vesper logo"
                       description="Show the Vesper mark above search"
                       right={<Toggle active={settings.showNewTabLogo !== false} onToggle={() => updateSettings({ showNewTabLogo: settings.showNewTabLogo === false })} />}
                     />
@@ -571,7 +581,7 @@ export const SettingsModal: React.FC = () => {
                       className="flex-1 h-9 px-3 rounded-lg text-xs outline-none"
                       style={{ backgroundColor: '#13151a', color: '#f1eff5', border: '1px solid #2b2738' }}
                     />
-                    <button type="submit" className="px-3 rounded-lg text-xs" style={{ backgroundColor: '#1e1a2e', color: '#a78bfa', border: '1px solid #3b3252' }}>Manage</button>
+                    <button type="submit" className="px-3 rounded-lg text-xs" style={{ backgroundColor: 'color-mix(in srgb, var(--vesper-accent) 10%, #202224)', color: 'var(--vesper-accent)', border: '1px solid color-mix(in srgb, var(--vesper-accent) 25%, transparent)' }}>Manage</button>
                   </form>
                   {permissionOrigin && /^https?:\/\//.test(permissionOrigin) && (
                     <PermissionControls
@@ -663,7 +673,7 @@ export const SettingsModal: React.FC = () => {
             {activeTab === 'about' && (
               <div className="space-y-5 animate-fade-in">
                 <div className="flex items-center gap-4">
-                  <img src="./vesper-planet-purple.png" alt="Vesper" className="w-20 h-20 object-contain" />
+                  <img src="./vesper-mark.png" alt="Vesper" className="w-20 h-20 object-contain" />
                   <div>
                     <h3 className="text-[18px] font-bold" style={{ color: '#f1eff5' }}>Vesper Browser</h3>
                     <p className="text-[12px] font-mono mt-0.5" style={{ color: '#9b94ab' }}>Version 0.1.0 — Electron + React</p>
@@ -709,7 +719,7 @@ export const SettingsModal: React.FC = () => {
                       <button
                         onClick={() => void checkForUpdates().then(status => setUpdateStatus(status))}
                         className="px-3 py-1.5 rounded-md text-[12px]"
-                        style={{ backgroundColor: '#1e1a2e', color: '#a78bfa', border: '1px solid #3b3252' }}
+                        style={{ backgroundColor: 'color-mix(in srgb, var(--vesper-accent) 10%, #202224)', color: 'var(--vesper-accent)', border: '1px solid color-mix(in srgb, var(--vesper-accent) 25%, transparent)' }}
                       >
                         Check now
                       </button>
@@ -734,7 +744,7 @@ function passwordHost(origin: string) {
 
 function Settings20() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--vesper-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
     </svg>
   );
@@ -823,11 +833,11 @@ function LevelRow({ label, description, tag, active, onSelect }: { label: string
       <div className="flex-1">
         <div className="flex items-center gap-2">
           <span className="text-[14px] font-semibold" style={{ color: active ? '#f1eff5' : '#c5c0d4' }}>{label}</span>
-          {tag && <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold" style={{ backgroundColor: 'rgba(139,92,246,0.18)', color: '#a78bfa' }}>{tag}</span>}
+          {tag && <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold" style={{ backgroundColor: 'rgba(139,92,246,0.18)', color: 'var(--vesper-accent)' }}>{tag}</span>}
         </div>
         <p className="text-[12px] mt-0.5" style={{ color: '#9b94ab' }}>{description}</p>
       </div>
-      {active && <Check className="w-4 h-4 mt-0.5 shrink-0" style={{ color: '#8b5cf6' }} />}
+      {active && <Check className="w-4 h-4 mt-0.5 shrink-0" style={{ color: 'var(--vesper-accent)' }} />}
     </div>
   );
 }
@@ -848,8 +858,8 @@ function Toggle({ active, onToggle }: { active: boolean; onToggle: () => void })
       className="relative shrink-0 transition-colors"
       style={{
         width: 42, height: 24, borderRadius: 12,
-        backgroundColor: active ? '#7c3aed' : '#27272a',
-        boxShadow: active ? '0 0 12px rgba(139,92,246,0.4)' : 'none',
+        backgroundColor: active ? 'var(--vesper-accent)' : '#27272a',
+        boxShadow: active ? '0 0 12px color-mix(in srgb, var(--vesper-accent) 30%, transparent)' : 'none',
         transition: 'background-color 200ms, box-shadow 200ms',
       }}
     >
@@ -859,7 +869,7 @@ function Toggle({ active, onToggle }: { active: boolean; onToggle: () => void })
           position: 'absolute', top: 3,
           left: active ? 21 : 3,
           width: 18, height: 18, borderRadius: '50%',
-          backgroundColor: 'white',
+          backgroundColor: active ? '#21180e' : 'white',
           transition: 'left 200ms cubic-bezier(0.34,1.56,0.64,1)',
           boxShadow: '0 1px 4px rgba(0,0,0,0.4)',
         }}
@@ -874,7 +884,7 @@ function ChoiceChip({ label, active, onSelect }: { label: string; active: boolea
       onClick={onSelect}
       className="px-4 py-2 rounded-lg text-[13px] font-medium transition-colors"
       style={active
-        ? { backgroundColor: '#1e1a2e', color: '#a78bfa', border: '1px solid #6d3bd7' }
+        ? { backgroundColor: 'color-mix(in srgb, var(--vesper-accent) 10%, #202224)', color: 'var(--vesper-accent)', border: '1px solid var(--vesper-accent)' }
         : { backgroundColor: 'transparent', color: '#9b94ab', border: '1px solid #252132' }
       }
       onMouseEnter={e => { if (!active) (e.currentTarget as HTMLElement).style.borderColor = '#3b3252'; }}
@@ -927,7 +937,7 @@ function DangerButton({ label, onClick, danger }: { label: string; onClick: () =
       className="hold-confirm-button relative overflow-hidden px-4 py-1.5 rounded-md text-[13px] font-medium transition-colors"
       style={danger
         ? { backgroundColor: 'rgba(239,68,68,0.1)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.25)' }
-        : { backgroundColor: '#1e1a2e', color: '#c5c0d4', border: '1px solid #252132' }
+        : { backgroundColor: 'color-mix(in srgb, var(--vesper-accent) 10%, #202224)', color: '#c5c0d4', border: '1px solid #252132' }
       }
     >
       <span className="hold-confirm-progress" style={{ width: `${progress}%` }} />

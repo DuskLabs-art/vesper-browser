@@ -3,8 +3,8 @@ import { resolve } from 'node:path';
 
 const required = [
   'dist/index.html',
-  'dist/vesper-planet-purple.png',
-  'dist/vesper-planet-mono.png',
+  'dist/vesper-app-icon.png',
+  'dist/vesper-mark.png',
   'dist-electron/main.js',
   'dist-electron/preload.js',
 ];

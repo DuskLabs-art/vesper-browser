@@ -678,7 +678,7 @@ const SetupNav: React.FC<{ step: Screen }> = ({ step }) => {
   return (
     <header className="fixed top-0 left-0 right-0 z-50 h-20 flex items-center justify-between px-8" style={{ backgroundColor: 'rgba(11,9,17,0.62)', borderBottom: '1px solid rgba(167,139,250,0.16)', backdropFilter: 'blur(18px)', WebkitAppRegion: 'drag' } as React.CSSProperties}>
       <div className="flex items-center gap-4" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        <img src="./vesper-planet-purple.png" alt="Vesper" className="w-12 h-12 object-contain" />
+        <img src="./vesper-mark.png" alt="Vesper" className="w-12 h-12 object-contain" />
         <span className="text-[16px] font-bold" style={{ color: '#f1eff5', fontFamily: 'system-ui, -apple-system, sans-serif' }}>Vesper</span>
         <span className="text-[13px] px-3 py-1.5 rounded-lg font-semibold" style={{ backgroundColor: 'rgba(139,92,246,0.15)', color: '#a78bfa', border: '1px solid rgba(139,92,246,0.3)', fontFamily: 'system-ui, -apple-system, sans-serif' }}>SETUP</span>
       </div>
@@ -768,7 +768,7 @@ const SearchEngineStep: React.FC<{ selected: SearchEngine; onSelect: (s: SearchE
   return (
     <div className="stitch-stage">
       <div className="stitch-window stitch-window--search">
-        <div className="stitch-titlebar"><span className="stitch-brand"><img src="./vesper-planet-purple.png" alt="" /> Vesper Browser Setup</span><span>STEP 1 OF 5</span></div>
+        <div className="stitch-titlebar"><span className="stitch-brand"><img src="./vesper-mark.png" alt="" /> Vesper Browser Setup</span><span>STEP 1 OF 5</span></div>
         <section className="stitch-sidebar">
           <button className="stitch-back" onClick={onBack}><ArrowLeft size={18} /> Back</button>
           <div>
@@ -1036,7 +1036,7 @@ const ImportDataStep: React.FC<{ onNext: () => void; onBack: () => void }> = ({ 
   return (
     <div className="stitch-stage">
       <div className="stitch-window stitch-window--search">
-        <div className="stitch-titlebar"><span className="stitch-brand"><img src="./vesper-planet-purple.png" alt="" /> Vesper Browser Setup</span><span>STEP 2 OF 5</span></div>
+        <div className="stitch-titlebar"><span className="stitch-brand"><img src="./vesper-mark.png" alt="" /> Vesper Browser Setup</span><span>STEP 2 OF 5</span></div>
         <section className="stitch-sidebar">
           <button className="stitch-back" onClick={onBack}><ArrowLeft size={18} /> Back</button>
           <div><p className="stitch-kicker">DATA MIGRATION</p><h1>Bring your browser with you.</h1><p>Import bookmarks and recent browsing history directly from a local browser profile.</p></div>
@@ -1254,10 +1254,11 @@ const CloudSyncStep: React.FC<{ onNext: (shieldEnabled: boolean) => void; onBack
 };
 
 const appearancePresets = [
-  { name: 'Slate Harmony', sidebarColor: '#555865', windowColor: '#242630', accentColor: '#b8c4dd' },
-  { name: 'Vesper Plum', sidebarColor: '#2e223e', windowColor: '#201629', accentColor: '#bd86ff' },
-  { name: 'Midnight Blue', sidebarColor: '#244258', windowColor: '#142330', accentColor: '#6bc5ff' },
-  { name: 'Graphite', sidebarColor: '#343943', windowColor: '#1c1e23', accentColor: '#c2c8d4' },
+  { name: 'Vesper Gold', theme: 'vesper-gold', sidebarMaterial: 'vesper-gold', sidebarColor: '#25282a', windowColor: '#141719', accentColor: '#dda563' },
+  { name: 'Slate Harmony', theme: 'vesper-gold', sidebarMaterial: 'original-slate', sidebarColor: '#555865', windowColor: '#242630', accentColor: '#b8c4dd' },
+  { name: 'Vesper Plum', theme: 'obsidian-violet', sidebarMaterial: 'vesper-plum', sidebarColor: '#2e223e', windowColor: '#201629', accentColor: '#bd86ff' },
+  { name: 'Midnight Blue', theme: 'vesper-ocean', sidebarMaterial: 'vesper-plum', sidebarColor: '#244258', windowColor: '#142330', accentColor: '#6bc5ff' },
+  { name: 'Graphite', theme: 'vesper-gold', sidebarMaterial: 'solid-color', sidebarColor: '#343943', windowColor: '#1c1e23', accentColor: '#c2c8d4' },
 ] as const;
 
 const AppearanceStep: React.FC<{
@@ -1268,7 +1269,7 @@ const AppearanceStep: React.FC<{
 }> = ({ settings, onChange, onNext, onBack }) => {
   const previewWindow = settings.adaptiveWindow
     ? `color-mix(in srgb, ${settings.sidebarColor} ${Math.round(settings.colorHarmony * .42)}%, #0e0f15)`
-    : settings.windowColor || '#100d17';
+    : settings.windowColor || '#141719';
   return (
     <div className="stitch-stage appearance-stage">
       <div className="appearance-setup">
@@ -1285,7 +1286,7 @@ const AppearanceStep: React.FC<{
               <button type="button" onClick={() => onChange({ adaptiveWindow: true, windowColor: '', colorHarmony: 0 })} aria-pressed={settings.adaptiveWindow}>Adaptive Tint</button>
               {appearancePresets.map(preset => <button type="button" key={preset.name}
                 aria-pressed={!settings.adaptiveWindow && settings.sidebarColor === preset.sidebarColor && settings.windowColor === preset.windowColor}
-                onClick={() => onChange({ sidebarColor: preset.sidebarColor, windowColor: preset.windowColor, accentColor: preset.accentColor, adaptiveWindow: false })}>
+                onClick={() => onChange({ theme: preset.theme, sidebarMaterial: preset.sidebarMaterial, sidebarColor: preset.sidebarColor, windowColor: preset.windowColor, accentColor: preset.accentColor, adaptiveWindow: false })}>
                 <span style={{ background: preset.sidebarColor }} />{preset.name}
               </button>)}
             </div>
@@ -1294,10 +1295,10 @@ const AppearanceStep: React.FC<{
             <p className="appearance-description">Adjust individual surfaces and the accent.</p>
             <div className="appearance-color-row">
               <label>Sidebar <input type="color" value={settings.sidebarColor} onChange={e => onChange({ sidebarColor: e.target.value })} /></label>
-              <label>Window <input type="color" value={settings.windowColor || '#100d17'} onChange={e => onChange({ windowColor: e.target.value, adaptiveWindow: false })} /></label>
+              <label>Window <input type="color" value={settings.windowColor || '#141719'} onChange={e => onChange({ windowColor: e.target.value, adaptiveWindow: false })} /></label>
               <label>Accent <input type="color" value={settings.accentColor} onChange={e => onChange({ accentColor: e.target.value })} /></label>
             </div>
-            <label className="appearance-check"><input type="checkbox" checked={settings.adaptiveWindow} onChange={e => onChange({ adaptiveWindow: e.target.checked, windowColor: e.target.checked ? '' : '#100d17' })} /> Adaptive tint</label>
+            <label className="appearance-check"><input type="checkbox" checked={settings.adaptiveWindow} onChange={e => onChange({ adaptiveWindow: e.target.checked, windowColor: e.target.checked ? '' : '#141719' })} /> Adaptive tint</label>
             {settings.adaptiveWindow && <label className="appearance-range">Color harmony <span>{settings.colorHarmony}%</span>
               <input type="range" min="0" max="100" value={settings.colorHarmony} onChange={e => onChange({ colorHarmony: Number(e.target.value) })} />
             </label>}
@@ -1305,7 +1306,7 @@ const AppearanceStep: React.FC<{
             <details className="appearance-details">
             <summary>Sidebar and layout</summary>
             <select aria-label="Sidebar finish" value={settings.sidebarMaterial} onChange={e => onChange({ sidebarMaterial: e.target.value as BrowserSettings['sidebarMaterial'] })}>
-              <option value="vesper-plum">Vesper Grain</option><option value="original-slate">Slate Grain</option>
+              <option value="vesper-gold">Gold Grain</option><option value="vesper-plum">Plum Grain</option><option value="original-slate">Slate Grain</option>
               <option value="clear-glass">Frosted Glass</option><option value="soft-gradient">Color Wash</option><option value="solid-color">Matte Color</option>
             </select>
             <label className="appearance-range">Grain <span>{settings.grainStrength}%</span>
@@ -1331,7 +1332,7 @@ const AppearanceStep: React.FC<{
             <details className="appearance-details">
             <summary>New tab and motion</summary>
             {([
-              ['showNewTabLogo', 'Planet logo'], ['showNewTabTagline', 'Tagline'],
+              ['showNewTabLogo', 'Vesper logo'], ['showNewTabTagline', 'Tagline'],
               ['showPrivacyStatus', 'Privacy status'], ['showQuickLinks', 'Quick links'],
               ['showRecentlyVisited', 'Recently visited'], ['reduceMotion', 'Reduce motion'],
             ] as const).map(([key, label]) => <label key={key} className="appearance-check">
@@ -1346,7 +1347,7 @@ const AppearanceStep: React.FC<{
               <div className="appearance-preview-sidebar"><strong>Vesper</strong><span>＋ New tab</span><span className="preview-tab" style={{ borderColor: settings.accentColor }}>◉ New Tab</span></div>
               <div className="appearance-preview-main">
                 <div className="appearance-preview-toolbar">‹ &nbsp; › &nbsp; ⟳ &nbsp; <span>vesper://newtab</span></div>
-                <div className="appearance-preview-page" style={{ background: previewWindow, borderRadius: settings.cornerRadius }}>{settings.showNewTabLogo !== false && <img src="./vesper-planet-mono.png" alt="" />}<span style={{ borderColor: settings.accentColor }}>Search the web</span></div>
+                <div className="appearance-preview-page" style={{ background: previewWindow, borderRadius: settings.cornerRadius }}>{settings.showNewTabLogo !== false && <img src="./vesper-mark.png" alt="" />}<span style={{ borderColor: settings.accentColor }}>Search the web</span></div>
               </div>
             </div>
             <p>Changes are saved when you finish setup. You can adjust them later in Customize.</p>
@@ -1392,7 +1393,7 @@ const ReadyStep: React.FC<{ searchEngine: SearchEngine; onLaunch: (profileId: st
     <div className="stitch-finale">
       <div className="stitch-finale__top"><span>● VESPER CORE</span><span>STEP 5 OF 5 &nbsp; • &nbsp; Setup Complete — All Set</span></div>
       <main>
-        <img src="./vesper-planet-purple.png" alt="Vesper" />
+        <img src="./vesper-mark.png" alt="Vesper" />
         <h1>We're glad you chose us!</h1><h2>Enjoy our browser.</h2>
         <p><strong>We care about your privacy.</strong> Designed from the ground up with zero telemetry, tracker neutralization, and total ownership over your data.</p>
         <label className="stitch-default-browser">
@@ -1431,7 +1432,7 @@ const ReadyStep: React.FC<{ searchEngine: SearchEngine; onLaunch: (profileId: st
           <div className="rounded-2xl overflow-hidden mb-8" style={{ backgroundColor: 'rgba(20,17,29,0.62)', border: '1px solid rgba(202,184,229,0.16)', backdropFilter: 'blur(22px)' }}>
             {/* Header */}
             <div className="flex items-center gap-6 p-8" style={{ borderBottom: '1px solid #1e1a2b' }}>
-              <img src="./vesper-planet-purple.png" alt="Vesper" className="w-24 h-24 object-contain shrink-0" />
+              <img src="./vesper-mark.png" alt="Vesper" className="w-24 h-24 object-contain shrink-0" />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2.5 mb-3">
                   <Check className="w-6 h-6" style={{ color: '#34d399' }} />
@@ -1524,6 +1525,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     if (store.activeProfileId !== profileId) store.switchProfile(profileId);
     updateSettings({
       defaultSearchEngine: searchEngine,
+      theme: appearance.theme,
       sidebarMaterial: appearance.sidebarMaterial,
       sidebarColor: appearance.sidebarColor,
       sidebarLayout: appearance.sidebarLayout,

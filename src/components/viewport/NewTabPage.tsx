@@ -69,19 +69,16 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({ tabId }) => {
     >
       {/* Central Stack */}
       <div className="vesper-newtab-content w-full max-w-[680px] flex flex-col items-center relative z-10">
-        {/* Main hero mark — intentionally unframed so the planet can stand on its own. */}
+        {/* Main Vesper mark */}
         {settings.showNewTabLogo !== false && <div className="newtab-hero-mark flex items-center justify-center relative w-[124px] h-[98px]" style={{ marginBottom: 28 }}>
           <span
-            className="absolute w-[84px] h-[48px] rounded-full bg-slate-300/[0.10] blur-[22px]"
+            className="absolute w-[84px] h-[48px] rounded-full bg-amber-300/[0.10] blur-[22px]"
             aria-hidden="true"
           />
           <img
-            src="./vesper-planet-mono.png"
+            src="./vesper-mark.png"
             alt="Vesper logo"
             className="relative w-[132px] h-[132px] object-contain scale-[1.18] drop-shadow-[0_12px_22px_rgba(198,204,218,0.18)] transition-transform duration-300 hover:scale-[1.23] cursor-default"
-            onError={(e) => {
-              (e.target as HTMLImageElement).src = './vesper-planet-mono.png';
-            }}
           />
         </div>}
 

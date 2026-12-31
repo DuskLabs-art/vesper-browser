@@ -286,29 +286,29 @@ export const App: React.FC = () => {
   return (
     <div
         className="vesper-shell w-screen h-screen overflow-hidden flex flex-row select-none font-sans text-neutral-200"
-        data-vesper-theme={settings.theme || 'obsidian-violet'}
+        data-vesper-theme={settings.theme || 'vesper-gold'}
         data-desktop-motion={isElectron() ? 'true' : undefined}
         data-reduce-motion={settings.reduceMotion ? 'true' : 'false'}
         data-sidebar-grain={settings.sidebarTexture !== false ? 'true' : 'false'}
-        data-sidebar-material={settings.sidebarMaterial || 'vesper-plum'}
+        data-sidebar-material={settings.sidebarMaterial || 'vesper-gold'}
         data-sidebar-layout={settings.sidebarLayout || 'classic'}
         data-custom-window-color={settings.adaptiveWindow !== false || settings.windowColor ? 'true' : 'false'}
         data-ui-density={settings.uiDensity || 'comfortable'}
       style={{
         fontFamily: "'Plus Jakarta Sans', -apple-system, sans-serif",
-        '--vesper-accent': settings.accentColor || '#bd86ff',
-        '--accent': settings.accentColor || '#bd86ff',
+        '--vesper-accent': settings.accentColor || '#dda563',
+        '--accent': settings.accentColor || '#dda563',
         '--sidebar-opacity': String((settings.sidebarOpacity ?? 72) / 100),
         '--grain-opacity': String((settings.grainStrength ?? 30) / 100),
         '--vesper-radius': `${settings.cornerRadius ?? 10}px`,
-        '--sidebar-color': settings.sidebarColor || '#2e223e',
+        '--sidebar-color': settings.sidebarColor || '#25282a',
         '--window-color': settings.adaptiveWindow !== false
-          ? `color-mix(in srgb, ${settings.sidebarColor || '#2e223e'} ${Math.round((settings.colorHarmony ?? 0) * 0.42)}%, #0e0f15)`
-          : settings.windowColor || '#100d17',
+          ? `color-mix(in srgb, ${settings.sidebarColor || '#25282a'} ${Math.round((settings.colorHarmony ?? 0) * 0.42)}%, #0e0f15)`
+          : settings.windowColor || '#141719',
         '--sidebar-opacity-percent': `${settings.sidebarOpacity ?? 72}%`,
       } as React.CSSProperties}
     >
-      {/* 1. Left Rail Sidebar (stays dark aubergine / slate purple) */}
+      {/* 1. Left rail sidebar */}
       <Sidebar onStartTour={() => setProductTourOpen(true)} />
 
       {/* Main Area: Top Bar + Viewport (Gray Background) */}
@@ -351,7 +351,7 @@ export const App: React.FC = () => {
         className="fixed bottom-5 right-5 z-50 w-[330px] rounded-2xl border border-white/15 bg-[#24212e] p-4 text-neutral-100 shadow-2xl animate-entrance"
       >
         <div className="flex items-start gap-3">
-          <span className="rounded-xl bg-purple-500/20 p-2 text-purple-300"><Sparkles size={19} /></span>
+          <span className="rounded-xl p-2" style={{ color: 'var(--vesper-accent)', background: 'color-mix(in srgb, var(--vesper-accent) 18%, transparent)' }}><Sparkles size={19} /></span>
           <div className="flex-1">
             <h2 id="tour-invitation-title" className="font-semibold text-sm">Would you like a quick tour?</h2>
             <p className="mt-1 text-xs leading-relaxed text-neutral-300">See where to find tabs, downloads, quick links, and settings.</p>
@@ -360,7 +360,7 @@ export const App: React.FC = () => {
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={() => answerTourInvitation(false)} className="rounded-lg px-3 py-1.5 text-xs text-neutral-300 hover:bg-white/10">Maybe later</button>
-          <button type="button" onClick={() => answerTourInvitation(true)} className="rounded-lg bg-purple-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-400">Start tour</button>
+          <button type="button" onClick={() => answerTourInvitation(true)} className="rounded-lg px-3 py-1.5 text-xs font-semibold" style={{ background: 'var(--vesper-accent)', color: '#21180e' }}>Start tour</button>
         </div>
       </section>}
       <ProductTour

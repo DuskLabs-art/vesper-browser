@@ -54,12 +54,12 @@ export interface BrowserSettings {
   trackerBlocking: 'standard' | 'strict';
   downloadPath: string;
   sidebarCollapsed: boolean;
-  theme: 'obsidian-violet' | 'vesper-coral' | 'vesper-ocean';
+  theme: 'vesper-gold' | 'obsidian-violet' | 'vesper-coral' | 'vesper-ocean';
   showQuickLinks: boolean;
   showRecentlyVisited: boolean;
   reduceMotion: boolean;
   sidebarTexture: boolean;
-  sidebarMaterial: 'vesper-plum' | 'original-slate' | 'clear-glass' | 'soft-gradient' | 'solid-color';
+  sidebarMaterial: 'vesper-gold' | 'vesper-plum' | 'original-slate' | 'clear-glass' | 'soft-gradient' | 'solid-color';
   sidebarColor: string;
   windowColor: string;
   adaptiveWindow: boolean;

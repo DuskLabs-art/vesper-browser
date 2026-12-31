@@ -847,7 +847,7 @@ function createWindow() {
     minHeight: 600,
     frame: false,
     title: 'Vesper',
-    icon: path.join(__dirname, '../dist/vesper-planet-purple.png'),
+    icon: path.join(__dirname, '../dist/vesper-app-icon.png'),
     backgroundColor: '#0b0c10',
     show: false,
     autoHideMenuBar: true,

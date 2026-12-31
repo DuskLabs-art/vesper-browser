@@ -1,7 +1,7 @@
 {
   "name": "vesper-browser",
   "private": true,
-  "version": "0.5.7",
+  "version": "1.0.0",
   "description": "Vesper, a local-first desktop browser",
   "author": "Delta",
   "engines": {

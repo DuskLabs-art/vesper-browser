@@ -246,7 +246,7 @@ export const WindowFrame: React.FC = () => {
             <span className="text-[11px] select-none text-neutral-300 shrink-0">
               {isSecure ? '🔒' : '🌐'}
             </span>
-            <span className="vesper-address-text text-purple-200 font-mono text-[12px] truncate flex-1 min-w-0" title={rawUrl}>
+            <span className="vesper-address-text font-mono text-[12px] truncate flex-1 min-w-0" title={rawUrl} style={{ color: 'color-mix(in srgb, var(--vesper-accent) 55%, #f0e9dc)' }}>
               {rawUrl}
             </span>
 
